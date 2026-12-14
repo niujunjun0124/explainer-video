@@ -51,6 +51,7 @@ Create `<project>/index.html` importing from `/core/runtime/stage.js`, `/core/ru
 - **Pure Function of `t`**: Never call `Math.random()` or `Date.now()`. Use `createRng(seed)` and `noise2D(x, y, seed)` from `motion.js`.
 - **Anti-Slideshow Camera**: Wrap beats in `st.useCamera({ zoom, x, y, shake, t }, () => { ... })` so the frame breathes continuously.
 - **Registered Typography**: Draw all primary headlines, numbers, labels, and chips via `st.drawText(...)`, `st.drawParagraph(...)`, and `st.drawChip(...)` so they are automatically projected and checked by `readcheck`.
+- **Clean Tactical Map Arrows**: On historical/strategic campaign maps, draw clean sweeping curved arrows with subtle inner highlights — do **not** stamp rectangular `☒` NATO infantry counter boxes along arrow lines (they read like missing-font gibberish `☒` boxes and obscure arrowheads).
 - **Sound Events**: Populate `events: [{ t, sfx, gain }]` using the 14 built-in procedural Foley cues (`paper_flip`, `marker`, `whoosh`, `pop`, `click`, `keystroke`, `riser`, `sub_drop`, `chime`, `radar_ping`, `data_tick`, `glitch`, `shutter`, `stamp`).
 
 ### Step 4 · Mandatory Dual-Aspect Readcheck QA Gate
@@ -74,3 +75,11 @@ node "$EXPLAINER_ROOT/core/build-film.mjs" <project-html-or-style> \
 ```
 
 Finally, extract 2–3 representative PNG frames with `ffmpeg` and inspect them visually to confirm visual polish before delivering the MP4 path to the user.
+
+### Step 6 · Cover / Thumbnail Production (Screenshot + Typography Only)
+When creating `16:9` (`1920×1080`) and/or `9:16` (`1080×1920`) cover images / posters for a video:
+- **Never use AI image-generation models** (no `image-generator`, Nano Banana, FLUX, GPT-Image, etc.) to generate cover artwork. Keep the entire pipeline 100% deterministic at **$0 AI image generation cost**.
+- **Screenshot + Typography Workflow**:
+  1. Capture a clean high-resolution screenshot directly from the strongest visual frame of the rendered MP4 (`ffmpeg -ss <t> -i out.mp4 -frames:v 1`) or directly from the deterministic HTML scene in Playwright at the target aspect ratio (`16:9` or `9:16`, hiding transient subtitles if needed).
+  2. Composite crisp, thumbnail-legible title typography (eyebrow/seal, bold main headline, subtitle, subtle gradient scrims for contrast, and platform-safe margins — leaving bottom ~200px clear on `9:16` for Shorts/Douyin/Channels UI) on top using HTML5 Canvas + headless Chromium (`cover.html` -> `cover-16x9.png` / `cover-9x16.png`).
+  3. Visually inspect the rendered cover PNGs to ensure zero text clipping and clear separation from the background scene.

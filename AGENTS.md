@@ -13,3 +13,5 @@ Welcome! This repository is an open-source (MIT) pure-code motion graphics & You
 1. **Deterministic Frame Function**: Scene visuals must depend strictly on `t` (seconds). Never use `Math.random()` or wall-clock `Date.now()`.
 2. **Dual-Aspect Native**: Every scene must adapt cleanly to `16:9` (`1920×1080`) and `9:16` (`1080×1920`) using `st.isPortrait` and `st.safe`.
 3. **Mandatory QA**: Always run `node core/render/readcheck.mjs <style-or-html> --aspect both` and `npm test` after modifying core runtime or style demos.
+4. **Screenshot + Typography Covers Only**: Never use AI image-generation models to create video covers/thumbnails. Always capture a clean screenshot from the rendered video or HTML scene (`16:9` / `9:16`) and composite poster title typography on top in code.
+5. **Clean Campaign Map Arrows**: Never place rectangular `☒` counter boxes along campaign map arrows; draw clean curved arrows with subtle highlights instead.

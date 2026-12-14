@@ -1,0 +1,1501 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>只差一步 · 中国历史上差一步就胜利的人物</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { ExplainerStage } from '/core/runtime/stage.js';
+import { clamp, lerp, smoothstep as ease, createRng, TAU } from '/core/runtime/motion.js';
+
+// Exact beat-locked cut sheet derived from bgm/nomol.mp3 (93.73s)
+const DURATION = 93.73;
+const CUTS = [
+  0.00,  // 0: 序幕 · 风云起 (0.00 - 13.95)
+  13.95, // 1: 项羽 · 楚汉沙盘 巨鹿彭城 (13.95 - 21.70)
+  21.70, // 2: 项羽 · 鸿门玉玦与按剑迟疑 (21.70 - 23.70)
+  23.70, // 3: 项羽 · 垓下四面楚歌与乌江残阳 (23.70 - 31.05)
+  31.05, // 4: 诸葛亮 · 秦岭云海 祁山出师 (31.05 - 46.30)
+  46.30, // 5: 诸葛亮 · 陇右战略沙盘 咫尺长安 (46.30 - 53.05)
+  53.05, // 6: 诸葛亮 · 街亭骤变 (53.05 - 54.70)
+  54.70, // 7: 诸葛亮 · 五丈原秋风星落 (54.70 - 62.50)
+  62.50, // 8: 蒋介石 · 1946 巅峰四重锤 (62.50 - 67.20)
+  67.20, // 9: 蒋介石 · 1946-1948 全国战略沙盘 (67.20 - 77.60)
+  77.60, // 10: 蒋介石 · 三大战役142天逆转与渡海孤舰 (77.60 - 85.60)
+  85.60, // 11: 终章 · 三代英杰 差一步即千秋 (85.60 - 93.73)
+  DURATION
+];
+
+const CHAPTERS = [
+  { t: 0.00,  label: '序幕 · 只差一步' },
+  { t: 13.95, label: '壹 · 项羽（前206—前202）' },
+  { t: 31.05, label: '贰 · 诸葛亮（228—234）' },
+  { t: 62.50, label: '叁 · 蒋介石（1946—1949）' },
+  { t: 85.60, label: '终章 · 历史没有如果' },
+];
+
+const EVENTS = [
+  { t: 0.35,  sfx: 'sub_drop',   gain: 0.36 },
+  { t: 8.10,  sfx: 'war_drum',   gain: 0.28 },
+  { t: 9.55,  sfx: 'war_drum',   gain: 0.28 },
+  { t: 11.00, sfx: 'war_drum',   gain: 0.30 },
+  { t: 13.55, sfx: 'riser',      gain: 0.24 },
+  { t: 13.95, sfx: 'sub_drop',   gain: 0.44 },
+  { t: 21.70, sfx: 'sword_ring', gain: 0.38 },
+  { t: 23.70, sfx: 'sub_drop',   gain: 0.42 },
+  { t: 29.80, sfx: 'war_drum',   gain: 0.34 },
+  { t: 30.65, sfx: 'war_drum',   gain: 0.36 },
+  { t: 31.05, sfx: 'whoosh',     gain: 0.30 },
+  { t: 46.30, sfx: 'paper_flip', gain: 0.36 },
+  { t: 46.32, sfx: 'sub_drop',   gain: 0.38 },
+  { t: 53.05, sfx: 'war_drum',   gain: 0.42 },
+  { t: 53.40, sfx: 'sword_ring', gain: 0.34 },
+  { t: 53.90, sfx: 'sub_drop',   gain: 0.42 },
+  { t: 54.70, sfx: 'whoosh',     gain: 0.32 },
+  { t: 62.85, sfx: 'war_drum',   gain: 0.46 },
+  { t: 63.30, sfx: 'war_drum',   gain: 0.44 },
+  { t: 63.80, sfx: 'war_drum',   gain: 0.44 },
+  { t: 64.30, sfx: 'sub_drop',   gain: 0.46 },
+  { t: 67.20, sfx: 'paper_flip', gain: 0.34 },
+  { t: 77.60, sfx: 'sub_drop',   gain: 0.48 },
+  { t: 79.80, sfx: 'war_drum',   gain: 0.36 },
+  { t: 81.80, sfx: 'war_drum',   gain: 0.36 },
+  { t: 83.60, sfx: 'whoosh',     gain: 0.36 },
+  { t: 85.60, sfx: 'sub_drop',   gain: 0.38 },
+  { t: 91.80, sfx: 'sub_drop',   gain: 0.52 },
+];
+
+const st = new ExplainerStage({
+  id: 'one-step-from-victory',
+  title: '只差一步 · 中国历史上哪些人物差一步就胜利了',
+  duration: DURATION,
+  fps: 30,
+  bg: '#141922',
+  chapters: CHAPTERS,
+  events: EVENTS,
+});
+
+const { sin, cos, PI, pow, sqrt, abs, exp, floor, min, max } = Math;
+const SERIF = '"Source Han Serif SC Heavy", "Source Han Serif SC", "SimSun", "STSong", Georgia, serif';
+const SANS  = '"Source Han Sans CN Normal", "Noto Sans SC", "Microsoft YaHei", sans-serif';
+
+let c = st.ctx, W, H, P;
+
+function surface(w, h, paint) {
+  const a = document.createElement('canvas');
+  a.width = w; a.height = h;
+  const old = c; c = a.getContext('2d');
+  paint(w, h); c = old;
+  return a;
+}
+function grad(g, colors) {
+  colors.forEach((v, i) => g.addColorStop(i / (colors.length - 1), v));
+  return g;
+}
+const lin = (x, y, X, Y, ...cols) => grad(c.createLinearGradient(x, y, X, Y), cols);
+const rad = (x, y, r, ...cols) => grad(c.createRadialGradient(x, y, 0, x, y, r), cols);
+
+function rect(x, y, w, h, col) { c.fillStyle = col; c.fillRect(x, y, w, h); }
+function path(d, fill, stroke, width = 1) {
+  const p = new Path2D(d);
+  if (fill) { c.fillStyle = fill; c.fill(p); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = width; c.stroke(p); }
+}
+function poly(pts, fill, stroke, width = 1, closed = true) {
+  if (!pts || pts.length < 2) return;
+  c.beginPath();
+  pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
+  if (closed) c.closePath();
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.lineWidth = width; c.strokeStyle = stroke; c.stroke(); }
+}
+function oval(x, y, rx, ry, fill, stroke, width = 1, tilt = 0) {
+  c.beginPath(); c.ellipse(x, y, rx, ry, tilt, 0, TAU);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.lineWidth = width; c.strokeStyle = stroke; c.stroke(); }
+}
+function layer(x, y, s, r, fn, sy = s) {
+  c.save(); c.translate(x, y); c.rotate(r); c.scale(s, sy); fn(); c.restore();
+}
+
+// Deterministic periodic value noise & fBM matching epichistory-3d-campaign
+const nSeed = createRng(6011);
+const nTable = Float32Array.from({ length: 65536 }, () => nSeed() - 0.5);
+function noise(x, y) {
+  const i = floor(x), j = floor(y);
+  const k = (j & 255) << 8, l = ((j + 1) & 255) << 8;
+  const a = i & 255, b = (i + 1) & 255;
+  x -= i; y -= j;
+  x *= x * (3 - 2 * x); y *= y * (3 - 2 * y);
+  return lerp(lerp(nTable[k + a], nTable[k + b], x), lerp(nTable[l + a], nTable[l + b], x), y);
+}
+function fb(x, y, count = 6) {
+  let f = 0, g = 1;
+  for (let k = 0; k < count; k++) {
+    f += noise(x, y) * g; g *= 0.53;
+    const v = 1.73 * x + 1.06 * y;
+    y = 1.73 * y - 1.06 * x + 71;
+    x = v + 17;
+  }
+  return f;
+}
+
+// ============================================================================
+// PAINTED ATMOSPHERIC SKY PLATES (Cached once; exact Epic History pigment DNA)
+// ============================================================================
+let _dayPlate, _duskPlate, _steelPlate;
+
+function getDayPlate() {
+  return _dayPlate ??= surface(1120, 630, (w, h) => {
+    const img = c.createImageData(w, h), data = img.data, D = new Float32Array(w * h);
+    const banks = [
+      [-0.05, 0.62, 0.42, 0.52], [0.12, 0.72, 0.34, 0.34], [0.32, 0.80, 0.28, 0.25],
+      [0.95, 0.42, 0.24, 0.56], [0.80, 0.58, 0.16, 0.28], [0.74, 0.78, 0.20, 0.18],
+      [0.42, 0.22, 0.16, 0.12]
+    ];
+    const sx = 0.68, sy = 0.44;
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      const u = x / w, v = y / h;
+      let d = -1;
+      for (const [a, b, r, s] of banks) {
+        const l = (1 - sqrt(((u - a) / r) ** 2 + ((v - b) / s) ** 2)) * min(1, 4 * r);
+        d = max(d, l) + 0.048 * clamp(1 - abs(l - d) * 5) ** 2;
+      }
+      const f = fb(u * 10, v * 5.8 + 19, 4);
+      D[i] = d + 0.36 * fb(u * 15 + f * 0.6, v * 8.5 + f * 0.5, 6) + 0.19 * f;
+    }
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      const u = x / w, v = y / h, d = D[i], dx = sx - u, dy = sy - v;
+      const light = exp(-dx * dx * 11 - dy * dy * 4.2);
+      const cloud = ease(-0.18, 0.09, d);
+      const smp = k => D[min(h - 1, max(0, y - Math.round(k * 0.65))) * w + min(w - 1, max(0, x + Math.round(k * clamp(dx * 9, -1, 1))))];
+      const relief = 0.38 * (d - smp(34)) + 0.56 * (d - smp(12)) + 0.30 * (d - smp(3));
+      const r = clamp(0.38 - 0.58 * d + 0.52 * light + relief * 0.72);
+      const haze = clamp(v * 0.84 + light * 0.58 + 0.05 * d);
+      const gleam = light ** 3 * 55;
+      data[i * 4]     = clamp(lerp(116 + 100 * haze, 82 + 168 * r, cloud) + gleam, 0, 255);
+      data[i * 4 + 1] = clamp(lerp(168 + 58 * haze,  95 + 154 * r, cloud) + gleam, 0, 255);
+      data[i * 4 + 2] = clamp(lerp(208 + 30 * haze, 110 + 139 * r, cloud) + gleam, 0, 255);
+      data[i * 4 + 3] = 255;
+    }
+    c.putImageData(img, 0, 0);
+  });
+}
+
+function getDuskPlate() {
+  return _duskPlate ??= surface(1120, 700, (w, h) => {
+    const raw = c.createImageData(w, h), data = raw.data, field = new Float32Array(w * h);
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      const u = x / w, v = y / h, dx = u - 0.64, dy = v - 0.52;
+      const base = fb(u * 5 + 8, v * 3 + 22, 4);
+      field[i] = 0.68 * fb(u * 7 + base, v * 5 + base * 0.49 + 45, 6) + 0.32 * base +
+        1.16 * sqrt(dx * dx + 1.12 * dy * dy) - 0.37 + 0.13 * fb(u * 10, v * 35, 3);
+    }
+    const shadow = [36, 32, 48], lit = [212, 136, 94];
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      const u = x / w, v = y / h, f = field[i], dx = u - 0.64, dy = v - 0.52;
+      const dist = sqrt(dx * dx + dy * dy), glow = exp(-dist * 4.6);
+      const dir = clamp(dx * 9, -1, 1);
+      const smp = s => field[i - w * min(y, s) - Math.round(dir * s)] ?? f;
+      const slope = 0.52 * (f - smp(28)) + 0.5 * (f - smp(11)) + 0.78 * (f - smp(4));
+      const bright = clamp(0.55 - f * 1.22 + slope + glow * 0.46);
+      const density = ease(-0.115, 0.075, f), horizon = clamp(v * 1.88);
+      const blue = [52 + 150 * horizon, 56 + 62 * horizon, 82 + 18 * horizon];
+      for (let j = 0; j < 3; j++) {
+        const cloud = lerp(shadow[j], lit[j], bright) + glow * 34;
+        data[i * 4 + j] = clamp(lerp(blue[j] + glow * 108, cloud, density) + glow * glow * 52, 0, 255);
+      }
+      data[i * 4 + 3] = 255;
+    }
+    c.putImageData(raw, 0, 0);
+  });
+}
+
+function getSteelPlate() {
+  return _steelPlate ??= surface(1120, 630, (w, h) => {
+    const raw = c.createImageData(w, h), data = raw.data, field = new Float32Array(w * h);
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      const u = x / w, v = y / h, dx = u - 0.5, dy = v - 0.58;
+      const base = fb(u * 5.5 + 31, v * 3.5 + 11, 4);
+      field[i] = 0.65 * fb(u * 8 + base, v * 5.2 + base * 0.4, 6) + 0.35 * base +
+        0.95 * sqrt(dx * dx * 0.9 + dy * dy * 1.2) - 0.32;
+    }
+    const shadow = [22, 28, 40], lit = [156, 174, 194];
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      const u = x / w, v = y / h, f = field[i], dx = u - 0.5, dy = v - 0.58;
+      const glow = exp(-sqrt(dx * dx + dy * dy) * 4.0);
+      const smp = s => field[i - w * min(y, s)] ?? f;
+      const slope = 0.55 * (f - smp(20)) + 0.65 * (f - smp(6));
+      const bright = clamp(0.42 - f * 1.1 + slope + glow * 0.35);
+      const density = ease(-0.14, 0.08, f);
+      const sky = [36 + 52 * v + glow * 85, 50 + 60 * v + glow * 72, 74 + 66 * v + glow * 50];
+      for (let j = 0; j < 3; j++) {
+        data[i * 4 + j] = clamp(lerp(sky[j], lerp(shadow[j], lit[j], bright) + glow * 26, density), 0, 255);
+      }
+      data[i * 4 + 3] = 255;
+    }
+    c.putImageData(raw, 0, 0);
+  });
+}
+
+function drawSky(plate, t, u, flip = false) {
+  const w = max(W * 1.12, H * 1.82) * (1 + 0.045 * u);
+  const h = w * (plate.height / plate.width);
+  c.save();
+  if (flip) { c.translate(W, 0); c.scale(-1, 1); }
+  c.drawImage(plate, (W - w) * 0.5 + w * (0.014 * sin(0.35 * t) - 0.01 * u), (H - h) * 0.5, w, h);
+  c.restore();
+}
+
+const grainTile = surface(384, 384, (w, h) => {
+  const a = c.createImageData(w, h), r = createRng(432);
+  for (let i = 0; i < a.data.length; i += 4) {
+    const v = r() * 255; a.data.set([v, v, v, 255], i);
+  }
+  c.putImageData(a, 0, 0);
+});
+
+function filmFinish(t, darkVig = 0.74) {
+  const x = 0.5 * W, y = 0.46 * H;
+  layer(x, y, W, 0, () => rect(-0.5, -0.46, 1, 1,
+    rad(0, 0, 0.74, 'rgba(14,12,18,0)', 'rgba(16,14,22,0.06)', `rgba(6,8,14,${darkVig})`)), H);
+  c.save(); c.globalCompositeOperation = 'overlay'; c.globalAlpha = 0.032;
+  const frame = floor(t * 30);
+  c.translate(-(frame * 79 % 384), -(frame * 127 % 384));
+  rect(0, 0, W + 384, H + 384, c.createPattern(grainTile, 'repeat'));
+  c.restore();
+}
+
+// ============================================================================
+// TYPOGRAPHY HELPERS (All registered through st.drawText for Readcheck QA!)
+// ============================================================================
+function drawChapterTag(num, title, subtitle, a = 1) {
+  if (a < 0.02) return;
+  const x = P ? W * 0.5 : st.safe.left + 8;
+  const y = P ? st.safe.top + 38 : st.safe.top + 42;
+  const align = P ? 'center' : 'left';
+  c.save();
+  if (!P) {
+    c.globalAlpha = a * 0.88;
+    rect(st.safe.left - 14, y - 34, 4, subtitle ? 76 : 44, '#D7AB64');
+  }
+  c.restore();
+  st.drawText(`${num} · ${title}`, x, y, {
+    family: SERIF, weight: 800, size: P ? 44 : 42, color: '#F6EFE3',
+    align, letterSpacing: 4, role: 'chapter', maxWidth: P ? st.safe.w * 0.88 : W * 0.46,
+    shadowBlur: 12, shadowColor: `rgba(6,8,14,${0.92 * a})`, alpha: a,
+  });
+  if (subtitle) {
+    st.drawText(subtitle, x, y + (P ? 46 : 40), {
+      family: SANS, weight: 500, size: P ? 24 : 22, color: '#DFC38D',
+      align, letterSpacing: 2.5, role: 'meta', maxWidth: P ? st.safe.w * 0.88 : W * 0.46,
+      shadowBlur: 8, shadowColor: `rgba(6,8,14,${0.88 * a})`, alpha: a * 0.94,
+    });
+  }
+}
+
+function drawCaption(str, a = 1, yOff = 0) {
+  if (a < 0.02 || !str) return;
+  const y = st.safe.bottom - (P ? 62 : 24) - yOff;
+  c.save();
+  c.globalAlpha = a * 0.78;
+  rect(0, y - 96, W, H - (y - 96), lin(0, y - 96, 0, H, 'rgba(8,10,16,0)', 'rgba(8,10,16,0.74)', 'rgba(8,10,16,0.90)'));
+  c.restore();
+  st.drawText(str, W * 0.5, y, {
+    family: SERIF, weight: 700, size: P ? 36 : 38, color: '#F7F1E7',
+    align: 'center', letterSpacing: 2.4, role: 'caption', maxWidth: st.safe.w * 0.92,
+    shadowBlur: 12, shadowColor: `rgba(4,6,12,${0.96 * a})`, alpha: a,
+  });
+}
+
+function drawMonument(main, sub, yFrac = 0.5, a = 1, accent = '#D7AB64') {
+  if (a < 0.02) return;
+  const cy = H * yFrac;
+  const sz = P ? 84 : 104;
+  st.drawText(main, W * 0.5, cy, {
+    family: SERIF, weight: 900, size: sz, color: '#F8F2E7',
+    align: 'center', letterSpacing: P ? 8 : 14, role: 'headline', maxWidth: st.safe.w * 0.92,
+    shadowBlur: 24, shadowColor: `rgba(6,8,14,${0.95 * a})`, alpha: a,
+  });
+  c.save();
+  c.globalAlpha = a * 0.88;
+  const rw = (P ? 220 : 340) * a;
+  rect(W * 0.5 - rw * 0.5, cy + (P ? 24 : 30), rw, 2.5,
+    lin(W * 0.5 - rw * 0.5, 0, W * 0.5 + rw * 0.5, 0, 'rgba(215,171,100,0)', accent, 'rgba(215,171,100,0)'));
+  c.restore();
+  if (sub) {
+    st.drawText(sub, W * 0.5, cy + (P ? 82 : 84), {
+      family: SANS, weight: 600, size: P ? 32 : 34, color: '#EFE0BC',
+      align: 'center', letterSpacing: 4, role: 'subhead', maxWidth: st.safe.w * 0.88,
+      shadowBlur: 16, shadowColor: `rgba(4,6,12,${0.95 * a})`, alpha: a * 0.96,
+    });
+  }
+}
+
+// ============================================================================
+// THREE.JS PERSPECTIVE CAMERA PROJECTION ENGINE (Exact Epic History 3D Painter)
+// ============================================================================
+const V = THREE.Vector3;
+const cam = new THREE.PerspectiveCamera(42, 1, 0.1, 500);
+const vp = new THREE.Matrix4();
+const tmpV = new V();
+
+function setCamera(fov, eye, aim) {
+  cam.aspect = W / H; cam.fov = fov;
+  cam.position.set(...eye); cam.lookAt(...aim);
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+  vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+}
+function proj(x, y, z) {
+  tmpV.set(x, y, z).applyMatrix4(vp);
+  return [(1 + tmpV.x) * W * 0.5, (1 - tmpV.y) * H * 0.5];
+}
+const face3 = (pts, col, edge = col, lw = 0.75) => poly(pts.map(p => proj(...p)), col, edge, lw);
+
+function box3(x, y, z, w, h, d, front, side, cap) {
+  const l = x - w / 2, r = x + w / 2, b = z - d, f = z, top = y + h;
+  if (cam.position.y > top) face3([[l, top, b], [r, top, b], [r, top, f], [l, top, f]], cap);
+  if (cam.position.x < l) face3([[l, y, b], [l, top, b], [l, top, f], [l, y, f]], side);
+  if (cam.position.x > r) face3([[r, y, b], [r, top, b], [r, top, f], [r, y, f]], side);
+  face3([[l, y, f], [l, top, f], [r, top, f], [r, y, f]], front);
+}
+
+// Billowing 3D war standard (crimson Chu, emerald-gold Shu, steel-blue KMT)
+function drawBanner3D(t, x, y, z, h, phase, theme = 'crimson', charMark = '', lean = 0) {
+  const [X, Y] = proj(x + lean, y + h, z), [a, b] = proj(x, y, z);
+  const k = clamp((b - Y) / 420, 0.05, 2.0);
+  poly([[X, Y], [a, b]], null, '#1E141C', max(1.4, 5.5 * k), false);
+  poly([[X - k, Y], [a - k, b]], null, 'rgba(255,212,145,0.45)', max(0.6, k), false);
+  layer(X, Y, k, lean * 0.06, () => {
+    oval(0, -8, 6.5, 9, '#C58E4E');
+    const pt = (i, j) => [
+      i * 190 - 8 * j + sin(7 * i + t * 3.4 + phase) * 7 * i,
+      j * (118 - 34 * i) + i * 24 + sin(i * 8 - t * 4.5 + phase + j * 0.6) * i * 22
+    ];
+    for (let i = 0; i < 20; i++) {
+      const u = i / 20, v = (i + 1) / 20, g = 0.5 + 0.5 * cos(u * 8 - t * 4.5 + phase);
+      let dye;
+      if (theme === 'crimson') dye = `rgb(${86 + floor(g * 116)},${14 + floor(g * 32)},${24 + floor(g * 16)})`;
+      else if (theme === 'shu') dye = `rgb(${26 + floor(g * 44)},${66 + floor(g * 74)},${54 + floor(g * 46)})`;
+      else dye = `rgb(${24 + floor(g * 42)},${44 + floor(g * 68)},${78 + floor(g * 88)})`;
+      const strip = (top, bot, col) => poly([pt(u, top), pt(u, bot), pt(v, bot), pt(v, top)], col, col, 0.7);
+      strip(0, 1, dye);
+      strip(0.06, 0.085, '#DFAC64');
+      strip(0.915, 0.94, '#DFAC64');
+    }
+    if (charMark && k > 0.22) {
+      const [mx, my] = pt(0.28, 0.52);
+      c.save();
+      c.font = `900 ${Math.round(46)}px ${SERIF}`;
+      c.fillStyle = '#F2C97D';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(charMark, mx, my);
+      c.restore();
+    }
+  });
+}
+
+// Silhouette mountain ridges
+function drawRidges(t, horizon, palette, speed = 0.0035, amp = 0.095) {
+  for (let k = 0; k < palette.length; k++) {
+    const pts = [[0, H]];
+    for (let x = 0; x <= W + 8; x += 12) {
+      const f = x / W + t * speed * (k + 1);
+      const ridge = amp * fb(f * 4.2, 18 + k * 5.3, 5) + 0.024 * cos(f * 8.5 + k * 1.4);
+      pts.push([x, horizon + H * (0.042 * k + ridge * (P ? 0.58 : 1))]);
+    }
+    pts.push([W, H]);
+    poly(pts, lin(0, horizon - H * 0.08, 0, H, palette[k], '#13131D'));
+  }
+}
+
+// 3D Chinese Watchtower / City Gate (城楼阙台)
+function drawChineseGate3D(cx, cz, scale = 1, style = 'ancient') {
+  const wallFront = style === 'dusk' ? '#362328' : '#3A3742';
+  const wallSide  = style === 'dusk' ? '#7A4636' : '#5E5B68';
+  const wallTop   = style === 'dusk' ? '#C48452' : '#9CA0AE';
+  const roofDark  = style === 'dusk' ? '#24141D' : '#1D222D';
+  const roofRim   = style === 'dusk' ? '#DF9E5E' : '#C8B088';
+
+  box3(cx - 12 * scale, 0, cz, 14 * scale, 5.2 * scale, 4.5 * scale, wallFront, wallSide, wallTop);
+  box3(cx + 12 * scale, 0, cz, 14 * scale, 5.2 * scale, 4.5 * scale, wallFront, wallSide, wallTop);
+  box3(cx, 0, cz + 1.2 * scale, 11.5 * scale, 6.4 * scale, 6.2 * scale, wallFront, wallSide, wallTop);
+  for (let i = -14; i <= 14; i += 2) {
+    if (abs(i) < 5) continue;
+    box3(cx + i * 1.15 * scale, 5.2 * scale, cz, 0.9 * scale, 0.85 * scale, 0.6 * scale, wallFront, wallSide, wallTop);
+  }
+  face3([
+    [cx - 2.1 * scale, 0, cz + 1.25 * scale],
+    [cx - 2.1 * scale, 3.6 * scale, cz + 1.25 * scale],
+    [cx, 4.5 * scale, cz + 1.25 * scale],
+    [cx + 2.1 * scale, 3.6 * scale, cz + 1.25 * scale],
+    [cx + 2.1 * scale, 0, cz + 1.25 * scale]
+  ], '#120D16');
+
+  for (let i = -2; i <= 2; i++) {
+    box3(cx + i * 2.1 * scale, 6.4 * scale, cz + 0.5 * scale, 0.42 * scale, 3.4 * scale, 0.42 * scale, '#561E22', '#82342C', '#D7AB64');
+  }
+  const y1 = 9.7 * scale, y2 = 12.1 * scale, y3 = 13.8 * scale;
+  face3([
+    [cx - 7.6 * scale, y1 + 0.4 * scale, cz + 1.4 * scale],
+    [cx - 5.2 * scale, y1 + 1.6 * scale, cz - 0.6 * scale],
+    [cx + 5.2 * scale, y1 + 1.6 * scale, cz - 0.6 * scale],
+    [cx + 7.6 * scale, y1 + 0.4 * scale, cz + 1.4 * scale],
+  ], roofDark, roofRim, 1.4);
+  box3(cx, y1 + 1.4 * scale, cz - 0.2 * scale, 7.2 * scale, 1.4 * scale, 3.4 * scale, '#45181E', '#74302A', '#D7AB64');
+  face3([
+    [cx - 6.2 * scale, y2 + 0.5 * scale, cz + 0.8 * scale],
+    [cx - 3.2 * scale, y3, cz - 1.2 * scale],
+    [cx + 3.2 * scale, y3, cz - 1.2 * scale],
+    [cx + 6.2 * scale, y2 + 0.5 * scale, cz + 0.8 * scale],
+  ], roofDark, roofRim, 1.8);
+  face3([
+    [cx - 3.4 * scale, y3, cz - 1.2 * scale],
+    [cx + 3.4 * scale, y3, cz - 1.2 * scale],
+    [cx + 3.4 * scale, y3 + 0.35 * scale, cz - 1.2 * scale],
+    [cx - 3.4 * scale, y3 + 0.35 * scale, cz - 1.2 * scale],
+  ], '#D7AB64');
+}
+
+// 3D Shu Military Command Tent / Palisade Camp (五丈原中军大帐)
+function drawCommandCamp3D(cx, cz, scale = 1) {
+  // Timber palisade wall with pointed stakes
+  for (let i = -14; i <= 14; i++) {
+    if (abs(i) <= 2) continue;
+    const px = cx + i * 1.15 * scale;
+    const ph = (3.4 + (i % 2) * 0.25) * scale;
+    box3(px, 0, cz + 2.2 * scale, 0.34 * scale, ph, 0.34 * scale, '#321E22', '#5C342A', '#A86D42');
+  }
+  // Wooden watchtower on right flank
+  box3(cx + 10.5 * scale, 0, cz + 1.2 * scale, 3.2 * scale, 6.2 * scale, 3.2 * scale, '#2C1B20', '#5A3229', '#A86D42');
+  face3([
+    [cx + 8.0 * scale, 6.2 * scale, cz + 2.8 * scale],
+    [cx + 10.5 * scale, 8.2 * scale, cz + 1.2 * scale],
+    [cx + 13.0 * scale, 6.2 * scale, cz + 2.8 * scale],
+  ], '#22141C', '#CF8F54', 1.4);
+
+  // Grand Pitched Shu Commander Tent (中军大帐)
+  const tw = 9.2 * scale, th = 3.8 * scale, rh = 7.4 * scale;
+  box3(cx, 0, cz - 0.5 * scale, tw, th, 6.4 * scale, '#3B282C', '#694038', '#C68B56');
+  // Tent swept canvas roof
+  face3([
+    [cx - tw * 0.62, th - 0.1 * scale, cz + 2.9 * scale],
+    [cx - tw * 0.26, rh, cz - 1.2 * scale],
+    [cx + tw * 0.26, rh, cz - 1.2 * scale],
+    [cx + tw * 0.62, th - 0.1 * scale, cz + 2.9 * scale],
+  ], '#4A2E31', '#E2A86A', 1.6);
+  // Warm candlelit tent entrance glowing amber inside
+  face3([
+    [cx - 1.1 * scale, 0, cz - 0.45 * scale],
+    [cx - 0.4 * scale, 3.1 * scale, cz - 0.45 * scale],
+    [cx + 0.4 * scale, 3.1 * scale, cz - 0.45 * scale],
+    [cx + 1.1 * scale, 0, cz - 0.45 * scale],
+  ], '#E89B48', '#FFD48C', 1.2);
+}
+
+// Refined 3D Soldier Ranks (subtle warm backlit rim, short spears that never pierce banners)
+function drawRanks3D(t, zStart, rows, cols, xSpread, seedVal, theme = 'dusk', spearLen = 0.85) {
+  const r = createRng(seedVal);
+  for (let row = 0; row < rows; row++) {
+    const z = zStart + row * 1.4;
+    for (let i = 0; i < cols; i++) {
+      const x = -xSpread * 0.5 + (i / (cols - 1)) * xSpread + (r() - 0.5) * 0.55;
+      const h = 1.65 + r() * 0.22 + 0.018 * sin(t * 2.2 + i + row);
+      const [ax, ay] = proj(x, h, z), [bx, by] = proj(x, 0, z);
+      const k = (by - ay) / 160;
+      if (ax < -k * 90 || ax > W + k * 90 || k <= 0.04) continue;
+      const turn = r() > 0.3 ? 1 : -1;
+      const hasSpear = spearLen > 0 && r() > 0.48;
+      const ink = row < rows * 0.35 ? '#2D1E29' : row < rows * 0.7 ? '#1C1522' : '#110E18';
+      const rim = theme === 'dusk' ? 'rgba(210,136,84,0.34)' : 'rgba(170,188,202,0.22)';
+      oval(bx, by, 30 * k, 4 * k, 'rgba(12,9,18,0.58)');
+      if (hasSpear) {
+        const [sx, sy] = proj(x + turn * 0.16, h + spearLen, z);
+        poly([[ax + turn * 8 * k, ay + 36 * k], [sx, sy]], null, ink, max(0.8, 2.4 * k), false);
+      }
+      layer(ax, ay, k * turn, (r() - 0.5) * 0.06, () => {
+        path('M-13 24 L-28 38 -34 96 -20 114 -22 160 -6 160 0 112 10 160 26 160 20 114 30 90 25 36 11 24Z', ink);
+        path('M-15 18 L-14 6 Q0 -7 14 6 L15 18 10 25 -10 25Z', ink);
+        // Subtle thin rim stroke instead of blocky white triangle
+        path('M-27 40 Q-16 26 0 24', null, rim, 2.4);
+      }, k);
+    }
+  }
+}
+
+// ============================================================================
+// PAINTED TOPOGRAPHICAL RELIEF CAMPAIGN MAPS (Zero Inland Puddles!)
+// ============================================================================
+const _maps = {};
+
+function buildReliefMap(key, seedVal, config) {
+  return _maps[key] ??= surface(1600, 1100, (w, h) => {
+    const a = c.createImageData(w, h), r = createRng(seedVal);
+    for (let j = 0, i = 0; j < h; j++) for (let k = 0; k < w; k++, i++) {
+      const u = k / w, v = j / h;
+      const seaVal = config.sea ? config.sea(u, v) : 1.0; // <0 means sea strictly outside coastline!
+      const f = fb(u * 14 + seedVal * 0.01, v * 10, 5);
+      const ridge = fb(u * 26, v * 19 + 41, 4);
+      const tooth = (r() - 0.5) * 7;
+      let R, G, B;
+      if (seaVal < 0) {
+        const d = seaVal + f * 0.03;
+        const shoal = exp(min(0, d) * 7.5);
+        R = 25 + 26 * shoal + tooth * 0.5;
+        G = 47 + 36 * shoal + tooth * 0.5;
+        B = 59 + 25 * shoal + tooth * 0.5;
+        if (seaVal > -0.016 || abs(seaVal + 0.055) < 0.005) { R += 18; G += 20; B += 16; }
+      } else {
+        // Strictly land: never dips into water!
+        const elev = max(0.05, config.elevation(u, v) + f * 0.20 + ridge * 0.08);
+        const shade = clamp(elev * 1.12 + ridge * 0.32, 0, 1);
+        const hi = elev > 0.52 ? (elev - 0.52) * 1.35 : 0;
+        R = lerp(162, 90, shade) + hi * 44 + tooth;
+        G = lerp(144, 75, shade) + hi * 34 + tooth;
+        B = lerp(112, 61, shade) + hi * 22 + tooth;
+        if (abs(((elev * 12) % 1) - 0.5) < 0.034) { R -= 15; G -= 13; B -= 10; }
+      }
+      a.data[i * 4]     = clamp(R, 0, 255);
+      a.data[i * 4 + 1] = clamp(G, 0, 255);
+      a.data[i * 4 + 2] = clamp(B, 0, 255);
+      a.data[i * 4 + 3] = 255;
+    }
+    c.putImageData(a, 0, 0);
+
+    // Subtle cartography grid
+    c.save();
+    c.strokeStyle = 'rgba(246,232,182,0.07)';
+    c.lineWidth = 1;
+    for (let x = 160; x < w; x += 160) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); }
+    for (let y = 160; y < h; y += 160) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+    c.restore();
+
+    // Organic tapered rivers (extend cleanly past map edges so never abruptly capped!)
+    if (config.rivers) {
+      for (const rv of config.rivers) {
+        const curve = new THREE.CatmullRomCurve3(rv.pts.map(([x, y]) => new THREE.Vector3(x * w, y * h, 0)));
+        const pts = curve.getPoints(90).map(p => [p.x, p.y]);
+        c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+        poly(pts, null, 'rgba(26,56,70,0.34)', rv.w + 5, false);
+        poly(pts, null, rv.col || '#2B596A', rv.w, false);
+        poly(pts, null, 'rgba(182,218,216,0.24)', max(1, rv.w * 0.25), false);
+        c.restore();
+      }
+    }
+    // Mountain hachure clusters
+    if (config.peaks) {
+      for (const [px, py, radP] of config.peaks) {
+        const cx = px * w, cy = py * h;
+        for (let m = 0; m < 18; m++) {
+          const ox = cx + (r() - 0.5) * radP * w, oy = cy + (r() - 0.5) * radP * h * 0.7;
+          const sz = 14 + r() * 24;
+          poly([[ox - sz, oy + sz * 0.55], [ox, oy - sz * 0.42], [ox + sz, oy + sz * 0.55]],
+            'rgba(46,36,32,0.34)', 'rgba(235,212,174,0.20)', 1, false);
+        }
+      }
+    }
+  });
+}
+
+function getChuHanMap() {
+  return buildReliefMap('chuhan', 994, {
+    sea: (u, v) => (0.87 - u + 0.06 * sin(v * 5.2)),
+    elevation: (u, v) => 0.22 + 0.42 * exp(-((u - 0.16) ** 2) / 0.05) + 0.26 * exp(-((v - 0.14) ** 2) / 0.03),
+    rivers: [
+      { w: 7, pts: [[-0.04, 0.34], [0.22, 0.40], [0.42, 0.39], [0.64, 0.34], [0.89, 0.28]] },
+      { w: 5, pts: [[0.32, 0.59], [0.56, 0.57], [0.76, 0.55], [0.92, 0.52]] },
+      { w: 9, pts: [[-0.04, 0.84], [0.30, 0.80], [0.56, 0.79], [0.78, 0.72], [0.94, 0.67]] },
+    ],
+    peaks: [[0.18, 0.46, 0.16], [0.34, 0.22, 0.14]],
+  });
+}
+
+function getBeifaMap() {
+  return buildReliefMap('beifa', 2281, {
+    sea: () => 1.0, // Pure inland Guanzhong/Qinling terrain — ZERO blue puddles!
+    elevation: (u, v) => {
+      const qinling = 0.62 * exp(-((v - 0.65 + 0.07 * sin(u * 5)) ** 2) / 0.025);
+      const longshan = 0.50 * exp(-((u - 0.52) ** 2) / 0.020) * exp(-((v - 0.36) ** 2) / 0.06);
+      const valley = -0.14 * exp(-((v - 0.38) ** 2) / 0.014);
+      return 0.32 + qinling + longshan + valley;
+    },
+    rivers: [
+      { w: 7, pts: [[-0.04, 0.37], [0.30, 0.42], [0.54, 0.40], [0.76, 0.36], [1.04, 0.34]] },
+      { w: 5, pts: [[-0.04, 0.84], [0.38, 0.80], [0.66, 0.84], [1.04, 0.89]] },
+    ],
+    peaks: [[0.28, 0.64, 0.18], [0.56, 0.62, 0.22], [0.50, 0.33, 0.14], [0.76, 0.58, 0.16]],
+  });
+}
+
+function getModernMap() {
+  return buildReliefMap('modern', 1948, {
+    sea: (u, v) => {
+      const tw = 0.046 - sqrt(((u - 0.72) / 0.032) ** 2 + ((v - 0.84) / 0.075) ** 2);
+      if (tw > 0) return 0.35;
+      return (0.65 + 0.13 * sin(v * 4.4 - 0.5) - 0.15 * max(0, v - 0.62)) - u;
+    },
+    elevation: (u, v) => 0.22 + 0.48 * clamp(0.45 - u, 0, 1) + 0.18 * exp(-((u - 0.70) ** 2 + (v - 0.16) ** 2) / 0.03),
+    rivers: [
+      { w: 6, pts: [[-0.04, 0.42], [0.34, 0.48], [0.49, 0.47], [0.68, 0.42]] },
+      { w: 8, pts: [[-0.04, 0.74], [0.36, 0.69], [0.54, 0.66], [0.72, 0.61]] },
+    ],
+    peaks: [[0.24, 0.52, 0.16], [0.46, 0.32, 0.14], [0.74, 0.16, 0.12]],
+  });
+}
+
+function makeMapTransform(panX, panY, zoom, tilt) {
+  const mw = 1600, mh = 1100;
+  const baseScale = max(W / mw, H / mh) * zoom;
+  const cx = W * 0.5 + panX, cy = H * 0.5 + panY;
+  return {
+    baseScale, cx, cy, tilt, mw, mh,
+    drawBase(mapImg) {
+      layer(cx, cy, baseScale, tilt, () => c.drawImage(mapImg, -mw * 0.5, -mh * 0.5));
+    },
+    toScreen(u, v) {
+      const lx = (u - 0.5) * mw * baseScale;
+      const ly = (v - 0.5) * mh * baseScale;
+      return [
+        cx + lx * cos(tilt) - ly * sin(tilt),
+        cy + lx * sin(tilt) + ly * cos(tilt)
+      ];
+    },
+    drawArrow(ptsNorm, progress, color, width = 18, headSize = 24, dashed = false) {
+      const p = clamp(progress, 0, 1);
+      if (p < 0.01) return;
+      const curve = new THREE.CatmullRomCurve3(ptsNorm.map(([u, v]) => {
+        const [sx, sy] = this.toScreen(u, v);
+        return new THREE.Vector3(sx, sy, 0);
+      }));
+      const segs = 64;
+      const pts = [];
+      for (let i = 0; i <= segs; i++) {
+        const pt = curve.getPointAt(p * (i / segs));
+        pts.push([pt.x, pt.y]);
+      }
+      c.save();
+      c.shadowBlur = 10; c.shadowColor = 'rgba(8,10,16,0.65)';
+      if (dashed) c.setLineDash([16, 12]);
+      poly(pts, null, color, width, false);
+      if (!dashed) {
+        c.shadowBlur = 0;
+        poly(pts, null, 'rgba(255,248,232,0.22)', max(2, width * 0.22), false);
+      }
+      c.setLineDash([]);
+      const tip = curve.getPointAt(p);
+      const dir = curve.getTangentAt(p);
+      const ang = Math.atan2(dir.y, dir.x);
+      layer(tip.x, tip.y, 1, ang, () => {
+        poly([[headSize * 1.15, 0], [-headSize * 0.65, -headSize * 0.72], [-headSize * 0.35, 0], [-headSize * 0.65, headSize * 0.72]], color);
+      });
+      c.restore();
+    },
+    drawCity(u, v, label, a = 1, opts = {}) {
+      if (a < 0.02) return;
+      const [sx, sy] = this.toScreen(u, v);
+      if (sx < st.safe.left + 30 || sx > st.safe.right - 30 || sy < st.safe.top + 40 || sy > st.safe.bottom - 60) return;
+      const major = opts.major || false;
+      const col = opts.color || '#F5E8CE';
+      const dotCol = opts.dot || (major ? '#E2B05E' : '#F4E6C8');
+      c.save(); c.globalAlpha = a;
+      if (opts.ring) {
+        oval(sx, sy, opts.ring, opts.ring, null, opts.ringColor || '#D9433E', 4);
+      }
+      oval(sx, sy, major ? 10 : 7, major ? 10 : 7, '#1B141D', dotCol, major ? 3.5 : 2.5);
+      oval(sx, sy, major ? 4.5 : 3, major ? 4.5 : 3, dotCol);
+      c.restore();
+      const ox = opts.ox || 0, oy = opts.oy ?? (major ? -26 : -22);
+      const tx = clamp(sx + ox, st.safe.left + 96, st.safe.right - 96);
+      const ty = clamp(sy + oy, st.safe.top + 36, st.safe.bottom - 90);
+      st.drawText(label, tx, ty, {
+        family: major ? SERIF : SANS, weight: major ? 800 : 700,
+        size: major ? (P ? 28 : 30) : (P ? 22 : 24),
+        color: col, align: opts.align || 'center', letterSpacing: major ? 3 : 1.5,
+        role: 'map_label', shadowBlur: 8, shadowColor: `rgba(8,10,16,${0.95 * a})`, alpha: a,
+      });
+    }
+  };
+}
+
+// ============================================================================
+// SHOT 2 ARTIFACT STILL-LIFE: 霸王剑 + 范增古玉玦 (Zero cartoonish anatomy!)
+// ============================================================================
+function drawHongmenRelics(t, u) {
+  const cx = W * (P ? 0.50 : 0.66), cy = H * (P ? 0.62 : 0.54);
+  const sc = (P ? 0.92 : 1.12) * (1 + 0.05 * u);
+
+  // 1) Painted ancient bronze sword (太阿 / 霸王剑) angled across dramatic sky break, slowly dipping
+  const dip = ease(0.25, 0.92, u);
+  layer(cx, cy, sc, lerp(-0.56, -0.34, dip), () => {
+    // Soft metallic glow behind blade
+    c.save(); c.globalCompositeOperation = 'screen';
+    rect(-45, -420, 90, 460, lin(-45, 0, 45, 0, 'rgba(255,226,174,0)', 'rgba(255,226,174,0.22)', 'rgba(255,226,174,0)'));
+    c.restore();
+    // Tapered double-edged Chinese Jian blade with sharp central spine (剑脊)
+    path('M-22 20 L-16 -360 0 -430 16 -360 22 20Z',
+      lin(-22, -160, 22, -160, '#FAF0DC', '#A69F9C', '#3A3842'), '#1B1822', 2);
+    path('M0 -426 L0 18', null, '#FFF7E4', 2.4);
+    path('M-22 20 L0 12 0 -426 -16 -360Z', 'rgba(255,244,218,0.22)');
+    // Ornate Warring-States bronze crossguard (剑格) with carved gold relief
+    path('M-76 14 Q0 -12 76 14 L60 44 Q0 24 -60 44Z',
+      lin(-76, 10, 76, 42, '#59341B', '#E5BC74', '#9A6530', '#4A2816'), '#24130D', 2.6);
+    path('M-46 20 Q0 4 46 20', null, '#FFE7B0', 2);
+    // Cord-wrapped grip (剑柄)
+    rect(-14, 38, 28, 128, lin(-14, 40, 14, 40, '#2B1116', '#691E26', '#2B1116'));
+    for (let i = 0; i < 9; i++) {
+      path(`M-15 ${46 + i * 13} L15 ${53 + i * 13}`, null, '#D4A154', 2.4);
+    }
+    // Bronze pommel (剑首)
+    oval(0, 174, 26, 18, lin(-26, 174, 26, 174, '#61391E', '#E8BF78', '#522C16'), '#23130E', 2.2);
+    // Crimson silk tassel swaying in wind
+    const sway = sin(t * 4.2) * 18;
+    path(`M0 190 Q${18 + sway} 260 ${44 + sway * 1.4} 340 L${22 + sway * 1.2} 352 Q${2 + sway * 0.6} 265 -10 190Z`,
+      lin(0, 190, 40, 345, '#8A1C24', '#4B0E16'));
+  });
+
+  // 2) Ancient Celadon Broken Jade Ring (范增三举玉玦 — symbolic "决断") floating softly on right
+  const jx = cx + (P ? 160 : 210) * sc, jy = cy - (P ? 120 : 95) * sc + sin(t * 2.1) * 6;
+  layer(jx, jy, sc * 0.88, -0.35 + 0.14 * u, () => {
+    // Outer jade halo
+    c.save(); c.globalCompositeOperation = 'screen';
+    oval(0, 0, 96, 96, rad(0, 0, 96, 'rgba(182,226,204,0.28)', 'rgba(140,200,180,0)'));
+    c.restore();
+    // Broken ring (玦 — open notch on bottom-right symbolizing "决")
+    c.save();
+    c.lineWidth = 28;
+    c.strokeStyle = lin(-65, -65, 65, 65, '#DCEEE4', '#8EB8A4', '#496E60', '#C5E2D2');
+    c.beginPath(); c.arc(0, 0, 58, 0.35, TAU - 0.15); c.stroke();
+    c.lineWidth = 2.5;
+    c.strokeStyle = 'rgba(248,255,248,0.62)';
+    c.beginPath(); c.arc(0, 0, 71, 0.4, TAU - 0.2); c.stroke();
+    c.strokeStyle = 'rgba(24,42,36,0.55)';
+    c.beginPath(); c.arc(0, 0, 45, 0.4, TAU - 0.2); c.stroke();
+    c.restore();
+    // Crimson silk suspension cord extending cleanly off top of frame
+    poly([[0, -72], [0, -720]], null, '#8E2028', 3, false);
+  });
+}
+
+// ============================================================================
+// 3D MODERN NAVAL CRUISER (Refined silhouette — zero boxy outlines, clean mast)
+// ============================================================================
+function drawSteelVessel3D(t, x, z, yaw, scale = 1) {
+  const roll = 0.018 * sin(t * 1.9), heave = 0.06 * cos(t * 2.1);
+  const frame = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.01 * sin(t), yaw, roll, 'YXZ'));
+  frame.setPosition(x, heave, z);
+  const prj = new THREE.Matrix4().multiplyMatrices(vp, frame);
+  const p = (a, b, d) => {
+    tmpV.set(a * scale, b * scale, d * scale).applyMatrix4(prj);
+    return [(1 + tmpV.x) * W * 0.5, (1 - tmpV.y) * H * 0.5];
+  };
+  // Curved dark steel cruiser hull (subtle dark edge matching dusk twilight)
+  poly([p(-2.0, 0, -15), p(-2.2, 2.0, -14.2), p(-2.3, 2.2, 8.5), p(-0.6, 3.3, 16.5), p(0, 0, 15.2), p(0, 0, -15)],
+    '#151924', '#262E3E', 0.9);
+  poly([p(0, 0, 15.2), p(0.6, 3.3, 16.5), p(2.3, 2.2, 8.5), p(2.2, 2.0, -14.2), p(2.0, 0, -15)],
+    '#283142', '#7E655A', 0.8);
+  // Tiered bridge & funnel catching sunset rim
+  poly([p(-1.4, 2.1, -6.5), p(-1.3, 4.6, -5.5), p(-1.3, 4.6, 4.0), p(-1.4, 2.1, 5.5)], '#1B212E', '#2D3546', 0.8);
+  poly([p(-1.3, 2.1, 5.5), p(-1.3, 4.6, 4.0), p(1.3, 4.6, 4.0), p(1.4, 2.1, 5.5)], '#3A4354', '#C48A62', 0.8);
+  // Upper bridge tower
+  poly([p(-0.9, 4.6, 0.2), p(-0.8, 6.8, 0.6), p(0.8, 6.8, 0.6), p(0.9, 4.6, 0.2)], '#2A3344', '#C48A62', 0.7);
+  // Raked smokestack
+  poly([p(-0.6, 4.5, -3.4), p(-0.6, 7.6, -4.2), p(0.6, 7.6, -2.8), p(0.6, 4.5, -2.0)], '#1A202C', '#9E7152', 0.8);
+  // Compact mast (stays comfortably below top of frame!)
+  poly([p(0, 6.6, 1.8), p(0, 10.6, 1.4)], null, '#1A1F2B', 2.0, false);
+  poly([p(-1.8, 9.2, 1.5), p(1.8, 9.2, 1.5)], null, '#242B3A', 1.3, false);
+  // Organic shimmering foam wake streaks
+  for (let i = 0; i < 24; i++) {
+    const f = ((i / 24) + t * 0.22) % 1;
+    const spread = (i % 2 ? 1 : -1) * (0.4 + f * 2.8);
+    const [x0, y0] = p(spread, 0.04, -15.2 - f * 18);
+    const [x1, y1] = p(spread * 1.25, 0.04, -16.8 - f * 20);
+    poly([[x0, y0], [x1, y1]], null, `rgba(248,208,162,${0.48 * (1 - f)})`, 2.2 * (1 - f * 0.5), false);
+  }
+}
+
+// ============================================================================
+// SHOT RENDERERS (12 Beat-Locked Scenes)
+// ============================================================================
+
+// SHOT 0 (0.00 - 13.95): 序幕 · 风云起 (Monumental Sky Title + Lower 3D Ancient Pass)
+function renderPrologue(t, u) {
+  drawSky(getDayPlate(), t, u);
+  drawRidges(t, H * 0.66, ['#57525E', '#3E3A46', '#262532'], 0.0028);
+
+  const lift = ease(0.0, 1.0, u);
+  // Camera aims slightly above gate so top 50% is open atmospheric sky for clean typography!
+  setCamera(P ? 56 : 42, [lerp(-6.5, -1.0, lift), lerp(5.2, 7.8, lift), P ? 32 : 28], [0, 8.6, -10]);
+  const horizon = proj(0, 0, -200)[1];
+  rect(0, horizon, W, H - horizon, lin(0, horizon, 0, H, '#484049', '#161620'));
+
+  drawChineseGate3D(0, -10, 0.88, 'ancient');
+  // Outer banners placed wide on wall flanks — never touch center title or plaques!
+  drawBanner3D(t, -13.5, 4.6, -9.5, 4.8, 0.2, 'crimson', '楚');
+  drawBanner3D(t, 13.5, 4.6, -9.5, 4.8, 1.4, 'shu', '汉');
+  drawRanks3D(t, 2.5, 4, 22, 26, 101, 'mist', 0.65);
+
+  c.save(); c.globalCompositeOperation = 'screen';
+  rect(0, 0, W, H, rad(W * 0.56, H * 0.34, W * 0.42, 'rgba(255,226,178,0.26)', 'rgba(255,190,120,0)'));
+  c.restore();
+
+  // Clean atmospheric upper scrim guarantees razor-sharp title & subtitle legibility
+  rect(0, 0, W, H * 0.60, lin(0, 0, 0, H * 0.60, 'rgba(10,12,20,0.68)', 'rgba(10,12,20,0.34)', 'rgba(10,12,20,0)'));
+  filmFinish(t, 0.72);
+
+  // Beat-synced opening title (0.35s impact, 2.30s subtitle, clean exit at 7.8s)
+  const titleA = ease(0.25, 0.85, t) * (1 - ease(7.2, 7.85, t));
+  const subA   = ease(2.15, 2.75, t) * (1 - ease(7.2, 7.85, t));
+  if (titleA > 0.01) {
+    drawMonument('只差一步', subA > 0.01 ? '中国历史上，距离胜利仅咫尺之遥的三个人' : '', P ? 0.28 : 0.29, titleA);
+  }
+
+  // Beat-synced 3-figure preview plaques (8.10s, 9.55s, 11.00s drumbeats)
+  const items = [
+    { start: 8.05, era: '公元前 202', name: '项 羽', tag: '鸿门一念 · 乌江折戟', col: '#C84B3E' },
+    { start: 9.50, era: '公元 234',   name: '诸葛亮', tag: '街亭一失 · 星落五丈原', col: '#58A88C' },
+    { start: 10.95, era: '公元 1948', name: '蒋介石', tag: '百万优势 · 百日逆转', col: '#699AD0' },
+  ];
+  const groupOut = 1 - ease(13.35, 13.90, t);
+  if (t >= 7.95 && groupOut > 0.01) {
+    items.forEach((it, idx) => {
+      const a = ease(it.start, it.start + 0.42, t) * groupOut;
+      if (a < 0.02) return;
+      const cx = P ? W * 0.5 : W * (0.24 + idx * 0.26);
+      const cy = P ? H * (0.24 + idx * 0.165) : H * 0.34;
+      const liftY = (1 - a) * 24;
+      c.save(); c.globalAlpha = a * 0.88;
+      rect(cx - (P ? 220 : 190), cy - 52 + liftY, P ? 440 : 380, 138, 'rgba(12,14,22,0.78)');
+      rect(cx - (P ? 220 : 190), cy - 52 + liftY, P ? 440 : 380, 3.5, it.col);
+      c.restore();
+      st.drawText(it.era, cx, cy - 16 + liftY, {
+        family: SANS, weight: 600, size: 22, color: '#DFC38D', align: 'center', letterSpacing: 3, role: 'date', alpha: a,
+      });
+      st.drawText(it.name, cx, cy + 36 + liftY, {
+        family: SERIF, weight: 900, size: 46, color: '#F7F1E7', align: 'center', letterSpacing: 6, role: 'name', alpha: a,
+      });
+      st.drawText(it.tag, cx, cy + 70 + liftY, {
+        family: SANS, weight: 500, size: 21, color: '#D6D0C4', align: 'center', letterSpacing: 1.5, role: 'tag', alpha: a * 0.92,
+      });
+    });
+  }
+}
+
+// SHOT 1 (13.95 - 21.70): 项羽 · 楚汉中原战役沙盘 (巨鹿破秦 · 彭城三万破五十六万)
+function renderXiangYuMap(t, u) {
+  const pan = ease(0, 1, u);
+  const mt = makeMapTransform(
+    lerp(W * 0.04, -W * 0.04, pan),
+    lerp(H * 0.02, -H * 0.01, pan),
+    (P ? 1.18 : 1.08) + 0.07 * pan,
+    lerp(0.022, -0.018, pan)
+  );
+  mt.drawBase(getChuHanMap());
+
+  // 1) 巨鹿 -> 咸阳 -> 彭城 (Chu Crimson Blitz Arrow with arrowhead reaching Pengcheng!)
+  const chuPath = [[0.52, 0.22], [0.36, 0.34], [0.23, 0.42], [0.44, 0.46], [0.63, 0.49]];
+  const pChu = ease(14.05, 19.0, t);
+  mt.drawArrow(chuPath, pChu, '#B6282A', 22, 28);
+
+  // 2) Han coalition advance shattered at Pengcheng
+  const hanPush = ease(16.2, 19.6, t);
+  const hanPath = [[0.24, 0.47], [0.45, 0.52], [0.60, 0.51]];
+  mt.drawArrow(hanPath, hanPush * 0.92, 'rgba(62,102,140,0.80)', 14, 20, true);
+
+  const pengR = ease(17.5, 19.4, t);
+  mt.drawCity(0.52, 0.22, '巨鹿', ease(14.1, 14.7, t));
+  mt.drawCity(0.23, 0.42, '咸阳', ease(14.8, 15.5, t), { major: true, oy: -28 });
+  mt.drawCity(0.45, 0.47, '鸿沟', ease(16.0, 16.8, t), { oy: 36 });
+  mt.drawCity(0.64, 0.49, '彭城大捷', ease(16.8, 17.5, t), {
+    major: true, color: '#FFE09E', dot: '#E2453A',
+    ring: pengR > 0.02 ? 26 + pengR * 34 : 0, ringColor: `rgba(226,69,58,${0.85 * (1 - pengR * 0.3)})`,
+    oy: -36
+  });
+
+  // Stat callout placed in lower-right open area (never covers Yellow River!)
+  const statA = ease(17.9, 18.7, t) * (1 - ease(21.2, 21.65, t));
+  if (statA > 0.02) {
+    const sx = P ? W * 0.5 : st.safe.right - 220;
+    const sy = P ? st.safe.top + 210 : H * 0.67;
+    c.save(); c.globalAlpha = statA * 0.84;
+    rect(sx - 190, sy - 44, 380, 108, 'rgba(20,12,18,0.82)');
+    rect(sx - 190, sy - 44, 5, 108, '#D7AB64');
+    c.restore();
+    st.drawText('3万 破 56万', sx, sy + 6, {
+      family: SERIF, weight: 900, size: 42, color: '#F5CB7C', align: 'center', letterSpacing: 2, role: 'metric', alpha: statA,
+    });
+    st.drawText('彭城之战 · 西楚武力巅峰', sx, sy + 44, {
+      family: SANS, weight: 500, size: 22, color: '#EDE4D6', align: 'center', letterSpacing: 1.5, role: 'metric_sub', alpha: statA * 0.92,
+    });
+  }
+
+  filmFinish(t, 0.68);
+  drawChapterTag('壹', '项 羽', '公元前 206 — 202 年 · 西楚霸王', ease(13.95, 14.6, t));
+  drawCaption('巨鹿破秦、彭城三万骑破汉军五十六万——天下几乎已入囊中', ease(14.5, 15.3, t));
+}
+
+// SHOT 2 (21.70 - 23.70): 项羽 · 鸿门玉玦与按剑迟疑 (Epic Relic Close-Up on Musical Breath!)
+function renderXiangYuTurn(t, u) {
+  drawSky(getDayPlate(), t, u);
+  c.save(); c.globalCompositeOperation = 'screen';
+  rect(0, 0, W, H, rad(W * 0.64, H * 0.46, W * 0.38, 'rgba(255,224,174,0.34)', 'rgba(255,190,120,0)'));
+  c.restore();
+
+  drawHongmenRelics(t, u);
+  filmFinish(t, 0.72);
+
+  const a1 = ease(21.75, 22.12, t);
+  const a2 = ease(22.45, 22.90, t);
+  const tx = P ? W * 0.5 : W * 0.27;
+  const ty = P ? st.safe.top + 110 : H * 0.45;
+  st.drawText('鸿门放虎', tx, ty, {
+    family: SERIF, weight: 900, size: P ? 68 : 78, color: '#F8F2E7',
+    align: 'center', letterSpacing: 10, role: 'headline',
+    shadowBlur: 20, shadowColor: 'rgba(6,8,14,0.92)', alpha: a1,
+  });
+  st.drawText('范增三举玉玦 · 只差那一念决断', tx, ty + (P ? 74 : 78), {
+    family: SANS, weight: 600, size: P ? 28 : 30, color: '#E8C078',
+    align: 'center', letterSpacing: 3, role: 'subhead',
+    shadowBlur: 12, shadowColor: 'rgba(6,8,14,0.92)', alpha: a2,
+  });
+}
+
+// SHOT 3 (23.70 - 31.05): 项羽 · 垓下四面楚歌与乌江残阳 (Dedicated Wu River Dusk Shore & Leaning Chu Banner)
+function renderXiangYuFall(t, u) {
+  const a = ease(0, 1, u);
+  drawSky(getDuskPlate(), t, u, false);
+
+  setCamera(P ? 56 : 42, [lerp(-8, -1, a), lerp(2.2, 4.0, a), P ? 22 : 24], [0, 3.6, 0]);
+  const waterY = proj(0, 0, -180)[1];
+  const sunX = W * 0.66, sunY = waterY - H * 0.12;
+  rect(0, 0, W, H, rad(sunX, sunY, H * 0.55, 'rgba(255,212,150,0.45)', 'rgba(210,72,42,0.18)', 'rgba(180,40,30,0)'));
+  oval(sunX, sunY, H * 0.045, H * 0.045, '#FFE8B8');
+  drawRidges(t, waterY - H * 0.05, ['#5F353B', '#3A2431', '#1D1523'], 0.003);
+
+  // Wide crimson-dusk Wu River water
+  const seaH = H - waterY;
+  rect(0, waterY, W, seaH, lin(0, waterY, 0, H, '#A45042', '#4F2833', '#191322'));
+  const rng = createRng(202);
+  for (let i = 0; i < 240; i++) {
+    const d = rng() ** 1.6, ry = waterY + d * seaH;
+    const rx = W * rng() + sin(t * 2.4 + i) * 12 * d;
+    const rw = (10 + 46 * d) * (0.4 + rng());
+    const nearSun = abs(rx - sunX) < W * (0.05 + 0.1 * d);
+    rect(rx - rw * 0.5, ry, rw, 1.6 + d * 2.2, nearSun ? 'rgba(255,214,154,0.42)' : 'rgba(120,28,34,0.28)');
+  }
+
+  // Dark foreground river-bluff embankment on right (unique geometry — no reused gate!)
+  poly([
+    [W * 0.42, H], [W * 0.56, waterY + seaH * 0.28], [W * 0.72, waterY + seaH * 0.18],
+    [W * 0.88, waterY + seaH * 0.12], [W, waterY + seaH * 0.16], [W, H]
+  ], lin(W * 0.6, waterY, W * 0.6, H, '#281722', '#100C16'));
+
+  // Two leaning, wind-whipped Chu banners planted on the dark embankment (completely clear of spears!)
+  drawBanner3D(t, 4.4, 0.2, 2.2, 6.2, 0.4, 'crimson', '楚', 1.2);
+  drawBanner3D(t, 9.2, 0.6, -1.5, 5.4, 2.1, 'crimson', '霸', 0.9);
+
+  // Far encirclement silhouette ranks along left riverbank (short spears, never touch banners)
+  drawRanks3D(t, 5.5, 5, 18, 16, 2021, 'dusk', 0.65);
+
+  // Rising twilight embers
+  for (let i = 0; i < 45; i++) {
+    const ex = ((rng() * W + t * (42 + rng() * 50)) % (W + 80)) - 40;
+    const ey = ((rng() * H - t * (28 + rng() * 38)) % H + H) % H;
+    oval(ex, ey, 2 + rng() * 2.6, 1.4 + rng() * 1.8, `rgba(255,176,92,${0.38 + 0.48 * sin(t * 5 + i)})`);
+  }
+
+  // Three heavy drumbeats at 29.80 / 30.15 / 30.65
+  const pulse = clamp(
+    exp(-(((t - 29.80) / 0.14) ** 2)) * 0.22 +
+    exp(-(((t - 30.15) / 0.14) ** 2)) * 0.24 +
+    exp(-(((t - 30.65) / 0.18) ** 2)) * 0.32, 0, 0.45);
+  if (pulse > 0.01) rect(0, 0, W, H, `rgba(120,18,22,${pulse})`);
+
+  filmFinish(t, 0.78 + ease(29.8, 31.0, t) * 0.18);
+  drawChapterTag('壹', '项 羽', '垓下合围 · 公元前 202 年', ease(23.8, 24.4, t));
+  drawCaption('十面埋伏、四面楚歌——昔日战神无颜东渡，自刎乌江', ease(24.3, 25.1, t) * (1 - ease(30.4, 31.0, t)));
+}
+
+// SHOT 4 (31.05 - 46.30): 诸葛亮 · 秦岭云海 祁山出师 (Sweeping Qinling Mountain Pass & Grounded Fortress!)
+function renderZhugeMarch(t, u) {
+  const a = ease(0, 1, u);
+  drawSky(getDayPlate(), t, u, true);
+
+  // Sweeping multi-layered Qinling peaks receding into cloud mist (painterly, zero blocky slabs!)
+  drawRidges(t, H * 0.36, ['#788894', '#5A6B78', '#3F4F5C'], 0.0022, 0.11);
+
+  // Soft sea-of-clouds gradient drifting between far and near ridges (no hard oval disc!)
+  rect(0, H * 0.44, W, H * 0.34, lin(0, H * 0.44, 0, H * 0.78,
+    'rgba(222,235,240,0)', 'rgba(214,228,236,0.34)', 'rgba(214,228,236,0)'));
+
+  setCamera(P ? 56 : 42, [lerp(-10, -2.5, a), lerp(3.6, 6.2, a), P ? 26 : 24], [1.5, lerp(4.2, 5.4, a), -6]);
+
+  // Grounded stone mountain ridge supporting Qishan mountain pass fortress
+  const baseY = proj(0, 0, -10)[1];
+  poly([
+    [0, H], [0, baseY + H * 0.04], [W * 0.28, baseY - H * 0.03],
+    [W * 0.56, baseY + H * 0.01], [W * 0.78, baseY - H * 0.06], [W, baseY - H * 0.02], [W, H]
+  ], lin(0, baseY - H * 0.08, 0, H, '#323E48', '#1C242D', '#10151C'));
+
+  // Grounded Qishan Pass Watchtower firmly anchored into mountain crest on right-center
+  drawChineseGate3D(5.5, -11, 0.80, 'ancient');
+
+  // Winding golden torchlight / Shu column snaking up the mountain pass toward the gate
+  const rng = createRng(228);
+  for (let i = 0; i < 28; i++) {
+    const f = i / 28;
+    const lx = lerp(-11, 4.5, f) + sin(f * 6.5) * 1.8;
+    const lz = lerp(6, -10, f);
+    const ly = lerp(0.4, 0.2, f);
+    const [tx, ty] = proj(lx, ly, lz);
+    const tw = 3.5 + (1 - f) * 4.5;
+    oval(tx, ty, tw * 2.4, tw * 2.4, rad(tx, ty, tw * 2.4, 'rgba(255,216,132,0.45)', 'rgba(255,180,90,0)'));
+    oval(tx, ty, tw * 0.55, tw * 0.55, '#FFF2CC');
+  }
+
+  // Two cleanly separated Shu Han banners planted in left foreground ridge — zero overlap with gate!
+  drawBanner3D(t, -8.8, 0.0, 4.2, 5.8, 0.1, 'shu', '汉');
+  drawBanner3D(t, -3.2, 0.0, 0.6, 5.2, 1.5, 'shu', '诸');
+
+  // Warm golden beacon light beyond the northern pass symbolizing distant Chang'an (intensifies 39s-46.3s)
+  const chGlow = ease(39.0, 45.8, t);
+  if (chGlow > 0.01) {
+    c.save(); c.globalCompositeOperation = 'screen';
+    rect(0, 0, W, H, rad(W * 0.78, H * 0.34, W * 0.38, `rgba(255,222,162,${0.36 * chGlow})`, 'rgba(255,190,120,0)'));
+    c.restore();
+  }
+
+  filmFinish(t, 0.66);
+  drawChapterTag('贰', '诸葛亮', '公元 228 — 234 年 · 五次北伐出祁山', ease(31.2, 32.0, t));
+
+  const cap1 = ease(32.0, 32.8, t) * (1 - ease(38.6, 39.4, t));
+  const cap2 = ease(39.6, 40.4, t) * (1 - ease(45.8, 46.25, t));
+  if (cap1 > 0.01) drawCaption('以益州一隅抗衡天下九州，白帝托孤后，五度北伐跨越秦岭', cap1);
+  if (cap2 > 0.01) drawCaption('首次北伐声震关右：南安、天水、安定三郡望风而降', cap2);
+}
+
+// SHOT 5 (46.30 - 53.05): 诸葛亮 · 陇右战略沙盘 咫尺长安
+function renderZhugeMap(t, u) {
+  const pan = ease(0, 1, u);
+  const mt = makeMapTransform(
+    lerp(W * 0.04, -W * 0.04, pan),
+    lerp(-H * 0.03, H * 0.02, pan),
+    (P ? 1.18 : 1.08) + 0.09 * pan,
+    lerp(-0.02, 0.02, pan)
+  );
+  mt.drawBase(getBeifaMap());
+
+  const shuMain = [[0.34, 0.80], [0.28, 0.63], [0.26, 0.45], [0.40, 0.39]];
+  const pShu = ease(46.35, 50.6, t);
+  mt.drawArrow(shuMain, pShu, '#3E9A7A', 22, 28);
+
+  const pDream = ease(48.2, 51.4, t);
+  mt.drawArrow([[0.42, 0.39], [0.62, 0.38], [0.80, 0.36]], pDream, 'rgba(236,196,112,0.85)', 14, 22, true);
+
+  const pWei = ease(49.4, 52.95, t);
+  const weiRush = [[0.82, 0.35], [0.68, 0.34], [0.54, 0.35]];
+  mt.drawArrow(weiRush, pWei, '#B82C2E', 20, 26);
+
+  mt.drawCity(0.34, 0.80, '汉中', 1, { oy: 34 });
+  mt.drawCity(0.28, 0.56, '祁山', ease(46.6, 47.2, t), { ox: -54, oy: 6 });
+  mt.drawCity(0.25, 0.37, '天水·南安·安定', ease(47.3, 48.0, t), { color: '#9EF0CE', dot: '#48B58E', oy: -28 });
+  mt.drawCity(0.82, 0.36, '长安', ease(47.0, 47.8, t), { major: true, color: '#FFE29E', dot: '#E8B858', oy: -34 });
+
+  // Cleanly positioned ABOVE red ring (zero touch with yellow dashed arrow!)
+  const jtPulse = ease(49.5, 52.8, t);
+  mt.drawCity(0.51, 0.35, '街亭咽喉', ease(48.8, 49.6, t), {
+    major: true, color: '#FF988A', dot: '#E2423A',
+    ring: jtPulse > 0.02 ? 22 + 16 * sin(t * 7) : 0,
+    ringColor: '#E2423A', oy: -46
+  });
+
+  filmFinish(t, 0.68);
+  drawChapterTag('贰', '诸葛亮', '公元 228 年 · 第一次北伐', 1);
+  drawCaption('关中门户大开，长安近在咫尺——全军命脉系于一处咽喉：街亭', ease(46.8, 47.6, t));
+}
+
+// SHOT 6 (53.05 - 54.70): 诸葛亮 · 街亭骤变 (3 Staccato Drum Impacts: 53.05 / 53.40 / 53.90!)
+function renderJietingSnap(t, u) {
+  const mt = makeMapTransform(
+    -W * 0.02, H * 0.08,
+    (P ? 1.75 : 1.65) + 0.14 * u,
+    0.03 * sin(u * PI)
+  );
+  mt.drawBase(getBeifaMap());
+
+  rect(0, 0, W, H, rad(W * 0.5, H * 0.48, W * 0.46, 'rgba(18,12,16,0.18)', 'rgba(10,8,14,0.84)'));
+
+  const cx = W * 0.5, cy = H * 0.50;
+  oval(cx, cy, 46, 46, 'rgba(42,120,93,0.45)', '#6DD0AA', 3.5);
+  const p1 = ease(53.05, 53.45, t);
+  const p2 = ease(53.40, 53.90, t);
+  c.save();
+  c.strokeStyle = '#D93436'; c.lineWidth = 18;
+  c.beginPath(); c.arc(cx, cy, 96, -PI * 0.85, -PI * 0.85 + PI * 0.92 * p1); c.stroke();
+  c.beginPath(); c.arc(cx, cy, 96, PI * 0.15, PI * 0.15 + PI * 0.92 * p2); c.stroke();
+  c.restore();
+
+  const flash = exp(-(((t - 53.90) / 0.14) ** 2)) * 0.35;
+  if (flash > 0.01) rect(0, 0, W, H, `rgba(180,32,36,${flash})`);
+
+  filmFinish(t, 0.78);
+  const a1 = ease(53.08, 53.35, t);
+  const a2 = ease(53.88, 54.15, t);
+  drawMonument('街亭失守', a2 > 0.02 ? '马谡违命舍水上山 · 北伐良机瞬间化为泡影' : '', P ? 0.24 : 0.22, a1, '#E2453A');
+}
+
+// SHOT 7 (54.70 - 62.50): 诸葛亮 · 五丈原秋风星落 (Dedicated 3D Shu Command Pavilion Camp + Falling Star)
+function renderWuzhangyuan(t, u) {
+  const a = ease(0, 1, u);
+  drawSky(getDuskPlate(), t, u, true);
+  drawRidges(t, H * 0.58, ['#5B3B40', '#3C2A36', '#211B29'], 0.0022);
+
+  setCamera(P ? 58 : 44, [lerp(-11, -4.5, a), lerp(1.8, 4.4, a), P ? 22 : 24], [0, 4.6, -2]);
+  const horizon = proj(0, 0, -160)[1];
+  rect(0, horizon, W, H - horizon, lin(0, horizon, 0, H, '#7E4A3C', '#221A26'));
+
+  // Dedicated 3D Shu Command Tent & Timber Palisade (zero reused city gate!)
+  drawCommandCamp3D(1.5, -5.0, 1.0);
+
+  // Two cleanly spaced flanking Shu banners — never clutter roof!
+  drawBanner3D(t, -8.5, 0.2, 0.5, 6.2, 0.0, 'shu', '汉');
+  drawBanner3D(t, 10.2, 0.2, 0.2, 5.8, 1.4, 'shu', '丞');
+
+  rect(0, 0, W, H, rad(W * 0.25, H * 0.45, W * 0.48, 'rgba(255,186,120,0.26)', 'rgba(199,64,27,0)'));
+  // Silent foreground ranks (short spears — never pierce flags)
+  drawRanks3D(t, 4.5, 6, 26, 24, 234, 'dusk', 0.55);
+
+  // Luminous meteor streaking across upper twilight sky (56.8s - 61.6s)
+  const starU = ease(56.8, 61.2, t);
+  if (starU > 0.01 && starU < 0.99) {
+    const sx = lerp(W * 0.80, W * 0.30, starU);
+    const sy = lerp(H * 0.11, H * 0.36, starU);
+    const sa = sin(starU * PI);
+    c.save(); c.globalCompositeOperation = 'screen';
+    poly([[sx, sy], [sx + 150, sy - 80]], null, lin(sx, sy, sx + 150, sy - 80, `rgba(255,244,210,${0.92 * sa})`, 'rgba(255,190,110,0)'), 4.5, false);
+    oval(sx, sy, 6, 6, `rgba(255,250,230,${sa})`);
+    oval(sx, sy, 24, 24, rad(sx, sy, 24, `rgba(255,220,150,${0.62 * sa})`, 'rgba(255,180,100,0)'));
+    c.restore();
+  }
+
+  filmFinish(t, 0.76);
+  drawChapterTag('贰', '诸葛亮', '公元 234 年秋 · 五丈原', ease(54.8, 55.5, t));
+  drawCaption('鞠躬尽瘁，六载北伐功亏一篑——出师未捷身先死，星落五丈原', ease(55.4, 56.3, t) * (1 - ease(61.9, 62.4, t)));
+
+  const cutBlack = ease(62.38, 62.50, t);
+  if (cutBlack > 0.01) rect(0, 0, W, H, `rgba(6,8,14,${cutBlack})`);
+}
+
+// SHOT 8 (62.50 - 67.20): 蒋介石 · 1946 巅峰四重锤 (62.85 / 63.30 / 63.80 / 64.30 Staccato Hits!)
+function renderChiangIntro(t, u) {
+  if (t < 62.82) {
+    rect(0, 0, W, H, '#07090F');
+    return;
+  }
+
+  drawSky(getSteelPlate(), t, u);
+  drawRidges(t, H * 0.62, ['#394658', '#252F3D', '#151B25'], 0.002);
+
+  const lift = ease(62.85, 67.20, t);
+  setCamera(P ? 56 : 42, [lerp(-6, 2, lift), lerp(2.2, 4.8, lift), P ? 26 : 22], [0, 5.2, -4]);
+  const horizon = proj(0, 0, -160)[1];
+  rect(0, horizon, W, H - horizon, lin(0, horizon, 0, H, '#2D3848', '#11161F'));
+
+  for (let s = 0; s < 5; s++) {
+    box3(0, s * 0.35, 0 - s * 0.4, 22 - s * 0.8, 0.35, 10, '#2A3342', '#4E5D72', '#8D9EB3');
+  }
+  for (let i = -3.5; i <= 3.5; i += 1) {
+    box3(i * 2.5, 1.75, -2.2, 0.85, 7.6, 0.85, '#333F52', '#64768E', '#B4C4D8');
+  }
+  box3(0, 9.35, -1.8, 20.5, 1.5, 5.2, '#242D3C', '#4B5B70', '#9AAEC4');
+  box3(0, 10.85, -1.6, 21.2, 0.42, 5.6, '#4E5E74', '#869BB4', '#C6D4E4');
+
+  // Banners grounded firmly onto stone step pedestals!
+  box3(-9.4, 0, -0.4, 1.6, 2.2, 1.6, '#2A3342', '#4E5D72', '#8D9EB3');
+  box3(9.4,  0, -0.4, 1.6, 2.2, 1.6, '#2A3342', '#4E5D72', '#8D9EB3');
+  drawBanner3D(t, -9.4, 2.2, -0.4, 5.8, 0.3, 'kmt');
+  drawBanner3D(t, 9.4,  2.2, -0.4, 5.8, 1.6, 'kmt');
+
+  rect(0, 0, W, H, 'rgba(10,14,22,0.44)');
+
+  const hitPulse = clamp(
+    exp(-(((t - 62.85) / 0.08) ** 2)) * 0.25 +
+    exp(-(((t - 63.30) / 0.08) ** 2)) * 0.20 +
+    exp(-(((t - 63.80) / 0.08) ** 2)) * 0.20 +
+    exp(-(((t - 64.30) / 0.10) ** 2)) * 0.26, 0, 0.32);
+  if (hitPulse > 0.01) rect(0, 0, W, H, `rgba(215,228,245,${hitPulse})`);
+
+  filmFinish(t, 0.74);
+
+  const a1 = ease(62.82, 62.98, t);
+  const a2 = ease(63.28, 63.45, t);
+  const a3 = ease(63.78, 63.95, t);
+  const a4 = ease(64.28, 64.48, t);
+
+  drawMonument('叁 · 蒋介石', a2 > 0.01 ? '1946 年 · 抗战胜利后的权力之巅' : '', P ? 0.28 : 0.32, a1, '#7CA9DC');
+
+  if (a3 > 0.01) {
+    const lx = P ? W * 0.5 : W * 0.31, ly = P ? H * 0.54 : H * 0.64;
+    c.save(); c.globalAlpha = a3 * 0.86;
+    rect(lx - 215, ly - 52, 430, 124, 'rgba(14,20,30,0.84)');
+    rect(lx - 215, ly - 52, 430, 4, '#6A9ED6');
+    c.restore();
+    st.drawText('430 万大军', lx, ly + 8, {
+      family: SERIF, weight: 900, size: 50, color: '#F6F0E6', align: 'center', letterSpacing: 3, role: 'stat1', alpha: a3,
+    });
+    st.drawText('全美械精锐 · 绝对海空优势', lx, ly + 48, {
+      family: SANS, weight: 500, size: 22, color: '#AEC6E2', align: 'center', letterSpacing: 2, role: 'stat1_sub', alpha: a3,
+    });
+  }
+  if (a4 > 0.01) {
+    const rx = P ? W * 0.5 : W * 0.69, ry = P ? H * 0.70 : H * 0.64;
+    c.save(); c.globalAlpha = a4 * 0.86;
+    rect(rx - 215, ry - 52, 430, 124, 'rgba(14,20,30,0.84)');
+    rect(rx - 215, ry - 52, 430, 4, '#D7AB64');
+    c.restore();
+    st.drawText('76% 人口与大城市', rx, ry + 8, {
+      family: SERIF, weight: 900, size: 44, color: '#F5CE82', align: 'center', letterSpacing: 2, role: 'stat2', alpha: a4,
+    });
+    st.drawText('纸面实力悬殊 · 胜券看似在握', rx, ry + 48, {
+      family: SANS, weight: 500, size: 22, color: '#E2D6C0', align: 'center', letterSpacing: 2, role: 'stat2_sub', alpha: a4,
+    });
+  }
+}
+
+// SHOT 9 (67.20 - 77.60): 蒋介石 · 1946-1948 全国战略沙盘 (攻入延安 -> 战线拉长危机)
+function renderModernMapAdvance(t, u) {
+  const pan = ease(0, 1, u);
+  const mt = makeMapTransform(
+    lerp(-W * 0.03, W * 0.02, pan),
+    lerp(H * 0.03, -H * 0.02, pan),
+    (P ? 1.24 : 1.12) + 0.08 * pan,
+    lerp(0.015, -0.015, pan)
+  );
+  mt.drawBase(getModernMap());
+
+  const pOff = ease(67.4, 72.4, t);
+  const atkNE = [[0.56, 0.64], [0.58, 0.45], [0.64, 0.24]];
+  const atkNW = [[0.52, 0.56], [0.43, 0.48], [0.38, 0.44]];
+  const atkSD = [[0.56, 0.62], [0.58, 0.51]];
+
+  mt.drawArrow(atkNE, pOff, '#4D82BA', 18, 24);
+  mt.drawArrow(atkNW, ease(68.2, 72.2, t), '#4D82BA', 18, 24);
+  mt.drawArrow(atkSD, ease(68.8, 72.4, t), '#4D82BA', 15, 20);
+
+  const crack = ease(72.6, 77.3, t);
+  mt.drawCity(0.57, 0.64, '南京', 1, { major: true, color: '#C6DEF6', dot: '#669FD8', oy: 38 });
+  mt.drawCity(0.38, 0.44, '延安（1947.3）', ease(69.5, 70.5, t), { color: '#F5E4C4', dot: '#73A6DC', ox: -36, oy: -28 });
+  mt.drawCity(0.65, 0.22, '沈阳·长春', ease(68.2, 69.0, t), {
+    color: crack > 0.3 ? '#FFA49A' : '#E8EEF5', dot: crack > 0.3 ? '#D93B3A' : '#669FD8',
+    ring: crack > 0.2 ? 18 + crack * 24 : 0, ringColor: `rgba(217,59,58,${0.8 * crack})`, oy: -30
+  });
+  mt.drawCity(0.58, 0.50, '孟良崮', ease(73.0, 73.8, t), {
+    color: '#FFA49A', dot: '#D93B3A',
+    ring: crack > 0.25 ? 16 + 10 * sin(t * 8) : 0, ringColor: '#E0443E', ox: 68, oy: 4
+  });
+  mt.drawCity(0.55, 0.34, '北平·天津', ease(68.8, 69.6, t), { ox: -84, oy: -14 });
+
+  filmFinish(t, 0.68);
+  drawChapterTag('叁', '蒋介石', '1946 — 1947 · 全面进攻与战略隐患', 1);
+  const c1 = ease(67.6, 68.4, t) * (1 - ease(72.3, 72.9, t));
+  const c2 = ease(73.0, 73.7, t) * (1 - ease(77.1, 77.55, t));
+  if (c1 > 0.01) drawCaption('全面进攻、重点突击，1947年一度攻入延安——局势看似一边倒', c1);
+  if (c2 > 0.01) drawCaption('然而战线漫长、派系掣肘、通胀失控，孤立重兵反陷入包围', c2);
+}
+
+// SHOT 10 (77.60 - 85.60): 蒋介石 · 三大战役 142 天乾坤倒转 (77.6-83.6) -> 孤舰渡海 (83.6-85.6)
+function renderModernCollapse(t, u) {
+  if (t < 83.60) {
+    const lu = (t - 77.60) / 6.00;
+    const mt = makeMapTransform(
+      lerp(W * 0.01, -W * 0.02, lu),
+      lerp(-H * 0.02, H * 0.04, lu),
+      (P ? 1.24 : 1.14) + 0.07 * lu,
+      lerp(-0.015, 0.018, lu)
+    );
+    mt.drawBase(getModernMap());
+
+    // Campaign 1: 辽沈战役 (77.60s)
+    const p1 = ease(77.60, 79.40, t);
+    mt.drawArrow([[0.70, 0.14], [0.66, 0.23], [0.62, 0.28]], p1, '#C92B2E', 22, 26);
+    mt.drawArrow([[0.58, 0.22], [0.61, 0.27]], p1, '#C92B2E', 16, 22);
+    mt.drawCity(0.63, 0.26, '辽沈战役', ease(77.65, 78.1, t), {
+      major: true, color: '#FFD892', dot: '#E23A36',
+      ring: p1 > 0.1 ? 30 + 12 * sin(t * 7) : 0, ringColor: '#E23A36', ox: 108, oy: -4
+    });
+
+    // Campaign 2: 淮海战役 (79.80s)
+    const p2 = ease(79.80, 81.50, t);
+    mt.drawArrow([[0.60, 0.48], [0.57, 0.56]], p2, '#C92B2E', 22, 26);
+    mt.drawArrow([[0.46, 0.53], [0.54, 0.57]], p2, '#C92B2E', 20, 24);
+    mt.drawCity(0.56, 0.56, '淮海战役', ease(79.85, 80.3, t), {
+      major: true, color: '#FFD892', dot: '#E23A36',
+      ring: p2 > 0.1 ? 32 + 12 * sin(t * 7 + 1) : 0, ringColor: '#E23A36', ox: 112, oy: 12
+    });
+
+    // Campaign 3: 平津战役 (81.80s) — label shifted cleanly up-left so red arrow never touches it!
+    const p3 = ease(81.80, 83.20, t);
+    mt.drawArrow([[0.62, 0.30], [0.56, 0.35]], p3, '#C92B2E', 20, 24);
+    mt.drawArrow([[0.45, 0.36], [0.53, 0.36]], p3, '#C92B2E', 18, 22);
+    mt.drawCity(0.55, 0.35, '平津战役', ease(81.85, 82.3, t), {
+      major: true, color: '#FFD892', dot: '#E23A36',
+      ring: p3 > 0.1 ? 28 + 10 * sin(t * 7 + 2) : 0, ringColor: '#E23A36', ox: -108, oy: -38
+    });
+
+    // Counter reaches exact 142 天 by 81.0s — 100% consistent with subtitle!
+    const days = Math.round(lerp(1, 142, ease(77.7, 81.0, t)));
+    const bx = P ? W * 0.5 : st.safe.right - 200;
+    const by = P ? st.safe.top + 205 : st.safe.top + 110;
+    c.save(); c.globalAlpha = 0.88;
+    rect(bx - 180, by - 46, 360, 108, 'rgba(20,10,14,0.84)');
+    rect(bx - 180, by - 46, 5, 108, '#E03B38');
+    c.restore();
+    st.drawText(`仅 ${days} 天`, bx, by + 8, {
+      family: SERIF, weight: 900, size: 48, color: '#FFD68A', align: 'center', letterSpacing: 4, role: 'days',
+    });
+    st.drawText('三大战役 · 154 万主力覆没', bx, by + 44, {
+      family: SANS, weight: 500, size: 21, color: '#F0DFD0', align: 'center', letterSpacing: 1.5, role: 'days_sub',
+    });
+
+    filmFinish(t, 0.70);
+    drawChapterTag('叁', '蒋介石', '1948.9 — 1949.1 · 三大战役', 1);
+    drawCaption('辽沈、淮海、平津三场决战接连失利，短短 142 天乾坤倒转', ease(77.8, 78.5, t));
+  } else {
+    // Part B (83.60 - 85.60): Hushed Dusk Sea — Sleek Steel Vessel Crossing the Strait
+    const su = (t - 83.60) / 2.00;
+    drawSky(getDuskPlate(), t, su, false);
+    setCamera(P ? 52 : 39, [lerp(-6, 2, su), lerp(4.2, 5.8, su), P ? 40 : 34], [0, 3.2, 0]);
+    const waterline = proj(0, 0, -400)[1];
+    const sunX = W * 0.72, sunY = waterline - H * 0.11;
+    rect(0, 0, W, H, rad(sunX, sunY, H * 0.55, 'rgba(255,240,196,0.72)', 'rgba(232,110,56,0.26)', 'rgba(200,60,30,0)'));
+    oval(sunX, sunY, H * 0.048, H * 0.048, '#FFF8D4');
+    drawRidges(t, waterline - H * 0.045, ['#644048', '#382B3A'], 0.002);
+
+    const seaH = H - waterline;
+    rect(0, waterline, W, seaH, lin(0, waterline, 0, H, '#BE8262', '#613E48', '#2C2C3C', '#121E2E'));
+    const rng = createRng(1949);
+    for (let i = 0; i < 420; i++) {
+      const d = rng() ** 1.7, y = waterline + d * seaH, x = W * rng() + sin(2.2 * t + i) * 10 * d;
+      const w = (6 + d * 42) * (0.4 + rng()), bright = abs(x - sunX) < W * (0.04 + 0.1 * d);
+      rect(x - w * 0.5, y, w, 1.8 + d * 2.4, bright ? 'rgba(255,232,182,0.58)' : 'rgba(22,30,48,0.34)');
+    }
+    drawSteelVessel3D(t, lerp(-4.5, 1.8, su), lerp(-2, 2, su), 0.72, 0.92);
+    filmFinish(t, 0.74);
+    drawCaption('从抗战胜利之巅到退守海峡，不过短短三年', ease(83.7, 84.15, t));
+  }
+}
+
+// SHOT 11 (85.60 - 93.73): 终章 · 三代英杰 差一步即千秋 (Sweeping Twilight River & Mountain Panorama — Zero Box Pillars!)
+function renderEpilogue(t, u) {
+  drawSky(getDuskPlate(), t, u, true);
+
+  const horizon = H * 0.58;
+  const sunX = W * 0.50, sunY = horizon - H * 0.06;
+  // Golden twilight sunbreak over distant mountains & tranquil reflecting river
+  c.save(); c.globalCompositeOperation = 'screen';
+  rect(0, 0, W, H, rad(sunX, sunY, W * 0.48, 'rgba(255,220,158,0.44)', 'rgba(220,118,62,0.16)', 'rgba(180,60,30,0)'));
+  c.restore();
+
+  drawRidges(t, horizon - H * 0.09, ['#64414B', '#402B3A', '#221928'], 0.0016, 0.08);
+
+  // Dark serene twilight water reflecting golden sky rift
+  const waterH = H - horizon;
+  rect(0, horizon, W, waterH, lin(0, horizon, 0, H, '#7E4A45', '#342433', '#10101B'));
+  const rng = createRng(918);
+  for (let i = 0; i < 260; i++) {
+    const d = rng() ** 1.65, y = horizon + d * waterH;
+    const x = W * rng() + sin(t * 1.8 + i) * 9 * d;
+    const rw = (8 + d * 48) * (0.4 + rng());
+    const inBeam = abs(x - sunX) < W * (0.04 + 0.14 * d);
+    rect(x - rw * 0.5, y, rw, 1.4 + d * 2.2, inBeam ? 'rgba(255,224,166,0.40)' : 'rgba(18,16,28,0.34)');
+  }
+  // Drifting golden embers
+  for (let i = 0; i < 36; i++) {
+    const ex = ((rng() * W + t * (20 + rng() * 30)) % (W + 60)) - 30;
+    const ey = ((rng() * H - t * (16 + rng() * 24)) % H + H) % H;
+    oval(ex, ey, 1.8 + rng() * 2.2, 1.8 + rng() * 2.2, `rgba(255,212,138,${0.32 + 0.42 * sin(t * 3.5 + i)})`);
+  }
+
+  rect(0, 0, W, H, 'rgba(8,10,16,0.36)');
+  filmFinish(t, 0.76);
+
+  // Phase A (85.60 - 90.80): Three parallel epitaphs appearing sequentially
+  const epitaphOut = 1 - ease(90.35, 91.15, t);
+  if (epitaphOut > 0.01) {
+    const cards = [
+      { start: 85.75, name: '项 羽',   line1: '胜在勇武', line2: '败于一念', col: '#D95448' },
+      { start: 87.10, name: '诸葛亮', line1: '胜在智谋', line2: '败于天时', col: '#58B696' },
+      { start: 88.45, name: '蒋介石', line1: '胜在势大', line2: '败于民心', col: '#6EA2DB' },
+    ];
+    cards.forEach((it, idx) => {
+      const a = ease(it.start, it.start + 0.55, t) * epitaphOut;
+      if (a < 0.02) return;
+      const cx = P ? W * 0.5 : W * (0.24 + idx * 0.26);
+      const cy = P ? H * (0.28 + idx * 0.19) : H * 0.46;
+      const dy = (1 - a) * 24;
+      c.save(); c.globalAlpha = a * 0.84;
+      rect(cx - (P ? 210 : 185), cy - 64 + dy, P ? 420 : 370, 178, 'rgba(12,11,20,0.80)');
+      rect(cx - (P ? 210 : 185), cy - 64 + dy, P ? 420 : 370, 4, it.col);
+      c.restore();
+      st.drawText(it.name, cx, cy - 6 + dy, {
+        family: SERIF, weight: 900, size: 48, color: '#F8F2E7', align: 'center', letterSpacing: 6, role: 'ep_name', alpha: a,
+      });
+      st.drawText(it.line1, cx, cy + 44 + dy, {
+        family: SANS, weight: 600, size: 28, color: '#DFC38D', align: 'center', letterSpacing: 4, role: 'ep_l1', alpha: a,
+      });
+      st.drawText(it.line2, cx, cy + 86 + dy, {
+        family: SANS, weight: 600, size: 28, color: '#E89B8C', align: 'center', letterSpacing: 4, role: 'ep_l2', alpha: a,
+      });
+    });
+  }
+
+  // Phase B (91.15 - 93.73): ULTIMATE IMPACT AT 91.80s!
+  const finalImpact = exp(-(((t - 91.80) / 0.16) ** 2)) * 0.26;
+  if (finalImpact > 0.01) rect(0, 0, W, H, `rgba(255,228,175,${finalImpact})`);
+
+  const finalA = ease(91.20, 91.80, t) * (1 - ease(93.15, 93.70, t));
+  if (finalA > 0.01) {
+    drawMonument('历史没有如果', '差一步，便是千秋之隔', P ? 0.45 : 0.46, finalA, '#E4BA6C');
+  }
+
+  const tailFade = ease(93.15, 93.73, t);
+  if (tailFade > 0.01) rect(0, 0, W, H, `rgba(6,8,14,${tailFade})`);
+}
+
+// Pre-warm textures for smooth interactive playback
+if (!st.captureMode) {
+  getDayPlate(); getDuskPlate(); getSteelPlate();
+  getChuHanMap(); getBeifaMap(); getModernMap();
+}
+
+st.start(t => {
+  W = st.W; H = st.H; P = st.isPortrait;
+  const shot = CUTS.slice(1, -1).filter(at => t >= at).length;
+  const u = clamp((t - CUTS[shot]) / max(0.001, CUTS[shot + 1] - CUTS[shot]), 0, 1);
+
+  c.save();
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+
+  switch (shot) {
+    case 0:  renderPrologue(t, u); break;
+    case 1:  renderXiangYuMap(t, u); break;
+    case 2:  renderXiangYuTurn(t, u); break;
+    case 3:  renderXiangYuFall(t, u); break;
+    case 4:  renderZhugeMarch(t, u); break;
+    case 5:  renderZhugeMap(t, u); break;
+    case 6:  renderJietingSnap(t, u); break;
+    case 7:  renderWuzhangyuan(t, u); break;
+    case 8:  renderChiangIntro(t, u); break;
+    case 9:  renderModernMapAdvance(t, u); break;
+    case 10: renderModernCollapse(t, u); break;
+    default: renderEpilogue(t, u); break;
+  }
+
+  c.restore();
+});
+</script>
+</body>
+</html>

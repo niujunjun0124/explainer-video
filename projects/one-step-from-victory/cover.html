@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>只差一步 · 电影级横竖双封面</title>
+</head>
+<body style="margin:0;background:#080A10;overflow:hidden;">
+<canvas id="cv"></canvas>
+<script>
+const params = new URLSearchParams(window.location.search);
+const isPortrait = params.get('aspect') === '9:16';
+const W = isPortrait ? 1080 : 1920;
+const H = isPortrait ? 1920 : 1080;
+
+const cv = document.getElementById('cv');
+cv.width = W; cv.height = H;
+cv.style.width = W + 'px'; cv.style.height = H + 'px';
+const c = cv.getContext('2d');
+
+const SERIF = '"Source Han Serif SC Heavy", "Source Han Serif SC", "SimSun", "STSong", Georgia, serif';
+const SANS  = '"Source Han Sans CN Normal", "Noto Sans SC", "Microsoft YaHei", sans-serif';
+
+function lin(x, y, X, Y, cols) {
+  const g = c.createLinearGradient(x, y, X, Y);
+  cols.forEach((v, i) => g.addColorStop(i / (cols.length - 1), v));
+  return g;
+}
+function rad(x, y, r, cols) {
+  const g = c.createRadialGradient(x, y, 0, x, y, r);
+  cols.forEach((v, i) => g.addColorStop(i / (cols.length - 1), v));
+  return g;
+}
+function rect(x, y, w, h, col) { c.fillStyle = col; c.fillRect(x, y, w, h); }
+function poly(pts, fill) {
+  c.beginPath();
+  pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
+  c.closePath(); c.fillStyle = fill; c.fill();
+}
+
+function drawSpacedText(str, x, y, opts) {
+  c.save();
+  c.font = `${opts.weight || 900} ${opts.size}px ${opts.family || SERIF}`;
+  c.textBaseline = 'middle';
+  const chars = [...str];
+  const sp = opts.spacing || 0;
+  const widths = chars.map(ch => c.measureText(ch).width);
+  const total = widths.reduce((a, b) => a + b, 0) + sp * Math.max(0, chars.length - 1);
+  let cur = opts.align === 'center' ? x - total * 0.5 : x;
+  if (opts.shadowBlur) {
+    c.shadowBlur = opts.shadowBlur;
+    c.shadowColor = opts.shadowColor || 'rgba(4,5,10,0.96)';
+    c.shadowOffsetY = opts.shadowY ?? 6;
+  }
+  c.fillStyle = opts.fill;
+  for (let i = 0; i < chars.length; i++) {
+    if (opts.stroke) {
+      c.lineWidth = opts.strokeW || 4;
+      c.lineJoin = 'round';
+      c.strokeStyle = opts.stroke;
+      c.strokeText(chars[i], cur, y);
+    }
+    c.fillText(chars[i], cur, y);
+    cur += widths[i] + sp;
+  }
+  c.restore();
+}
+
+const img = new Image();
+img.src = isPortrait
+  ? '/projects/one-step-from-victory/out/cover-bg-9x16.jpg'
+  : '/projects/one-step-from-victory/out/cover-bg-16x9.jpg';
+
+img.onload = () => {
+  // 1) Cover-fit oil painting cleanly at 100% sharpness
+  const scale = Math.max(W / img.width, H / img.height);
+  const dw = img.width * scale, dh = img.height * scale;
+  c.drawImage(img, (W - dw) * 0.5, (H - dh) * 0.5, dw, dh);
+
+  // 2) Subtle directional atmospheric contrast scrims (keeps faces & painting luminous while making title pop!)
+  if (!isPortrait) {
+    rect(0, 0, W, H * 0.40, lin(0, 0, 0, H * 0.40, ['rgba(8,9,14,0.62)', 'rgba(8,9,14,0.22)', 'rgba(8,9,14,0)']));
+    rect(0, H * 0.78, W, H * 0.22, lin(0, H * 0.78, 0, H, ['rgba(6,7,12,0)', 'rgba(6,7,12,0.72)', 'rgba(6,7,12,0.92)']));
+  } else {
+    rect(0, 0, W, H * 0.36, lin(0, 0, 0, H * 0.36, ['rgba(8,9,14,0.68)', 'rgba(8,9,14,0.26)', 'rgba(8,9,14,0)']));
+    rect(0, H * 0.76, W, H * 0.24, lin(0, H * 0.76, 0, H, ['rgba(6,7,12,0)', 'rgba(6,7,12,0.78)', 'rgba(6,7,12,0.94)']));
+  }
+  // Soft cinematic edge vignette
+  rect(0, 0, W, H, rad(W * 0.5, H * 0.48, Math.max(W, H) * 0.68, ['rgba(0,0,0,0)', 'rgba(6,7,12,0.12)', 'rgba(4,5,10,0.62)']));
+
+  // 3) Subtle museum-poster golden corner framing
+  c.save();
+  const pad = isPortrait ? 32 : 28;
+  c.strokeStyle = 'rgba(226,186,114,0.34)'; c.lineWidth = 2;
+  c.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
+  c.restore();
+
+  // 4) Top Crimson Seal + Documentary Eyebrow
+  const topY = isPortrait ? 136 : 82;
+  {
+    const sealW = isPortrait ? 136 : 118, sealH = isPortrait ? 46 : 40;
+    const sx = W * 0.5 - (isPortrait ? 276 : 258);
+    rect(sx, topY - sealH * 0.5, sealW, sealH, '#8E1D23');
+    c.strokeStyle = '#E8BF74'; c.lineWidth = 2; c.strokeRect(sx, topY - sealH * 0.5, sealW, sealH);
+    drawSpacedText('史诗战役', sx + sealW * 0.5, topY + 1, {
+      family: SERIF, weight: 900, size: isPortrait ? 24 : 21, spacing: 3, align: 'center', fill: '#FCEEC9'
+    });
+    drawSpacedText('戏剧化三维历史战役 · 深度复盘', sx + sealW + 22, topY + 1, {
+      family: SANS, weight: 600, size: isPortrait ? 28 : 24, spacing: 3.5, align: 'left', fill: '#F0DCB0',
+      shadowBlur: 12, shadowColor: 'rgba(4,5,10,0.95)', shadowY: 2
+    });
+  }
+
+  // 5) MASSIVE SCULPTURAL METALLIC GOLD TITLE: "只差一步"
+  const titleY = isPortrait ? 306 : 204;
+  const titleSize = isPortrait ? 174 : 158;
+  const goldFill = lin(0, titleY - titleSize * 0.55, 0, titleY + titleSize * 0.55,
+    ['#FFF9EA', '#F6DA9D', '#D29B48', '#FFF0CC']);
+
+  // Deep extruded shadow + atmospheric backlight
+  drawSpacedText('只差一步', W * 0.5, titleY + 8, {
+    family: SERIF, weight: 900, size: titleSize, spacing: isPortrait ? 22 : 28, align: 'center',
+    fill: 'rgba(8,6,12,0.92)', shadowBlur: 38, shadowColor: 'rgba(4,5,10,0.98)', shadowY: 10
+  });
+  drawSpacedText('只差一步', W * 0.5, titleY, {
+    family: SERIF, weight: 900, size: titleSize, spacing: isPortrait ? 22 : 28, align: 'center',
+    fill: goldFill, stroke: 'rgba(36,18,10,0.88)', strokeW: 3.5,
+    shadowBlur: 22, shadowColor: 'rgba(220,158,70,0.34)', shadowY: 0
+  });
+
+  // 6) Ornamental Gold Divider + Bold Crisp Subtitle
+  const divY = titleY + (isPortrait ? 124 : 104);
+  const divW = isPortrait ? 620 : 680;
+  rect(W * 0.5 - divW * 0.5, divY - 1.5, divW, 3,
+    lin(W * 0.5 - divW * 0.5, 0, W * 0.5 + divW * 0.5, 0, ['rgba(215,171,100,0)', '#E8BE72', 'rgba(215,171,100,0)']));
+  poly([[W * 0.5, divY - 8], [W * 0.5 + 8, divY], [W * 0.5, divY + 8], [W * 0.5 - 8, divY]], '#F6D286');
+
+  const subY = divY + (isPortrait ? 66 : 46);
+  drawSpacedText(isPortrait ? '中国历史上差一步胜利的三个人' : '中国历史上，哪些人物差一步就胜利了？',
+    W * 0.5, subY, {
+      family: SERIF, weight: 800, size: isPortrait ? 46 : 38, spacing: isPortrait ? 3.5 : 5, align: 'center',
+      fill: '#FCF6EB', stroke: 'rgba(8,10,16,0.75)', strokeW: 3,
+      shadowBlur: 18, shadowColor: 'rgba(4,6,12,0.98)', shadowY: 4
+    });
+
+  // 7) Bottom 3-Figure Alignment Bar (Aligned right under Xiang Yu, Zhuge Liang, Chiang Kai-shek!)
+  const figs = [
+    { xFrac: isPortrait ? 0.20 : 0.19, name: '项 羽',   tag: '鸿门一念 · 乌江折戟', col: '#D94B42' },
+    { xFrac: isPortrait ? 0.50 : 0.54, name: '诸葛亮', tag: '街亭一失 · 星落五丈原', col: '#58B996' },
+    { xFrac: isPortrait ? 0.80 : 0.83, name: '蒋介石', tag: '百万优势 · 百日逆转', col: '#6FA6E0' },
+  ];
+
+  if (!isPortrait) {
+    const by = H - 86;
+    figs.forEach(f => {
+      const cx = W * f.xFrac;
+      rect(cx - 175, by - 44, 350, 88, 'rgba(10,11,18,0.72)');
+      rect(cx - 175, by - 44, 350, 3.5, f.col);
+      drawSpacedText(f.name, cx, by - 8, {
+        family: SERIF, weight: 900, size: 38, spacing: 8, align: 'center', fill: '#FAF4E8',
+        shadowBlur: 10, shadowColor: 'rgba(4,6,12,0.95)', shadowY: 2
+      });
+      drawSpacedText(f.tag, cx, by + 26, {
+        family: SANS, weight: 600, size: 19, spacing: 1.5, align: 'center', fill: '#E5CFA2'
+      });
+    });
+  } else {
+    // Portrait: sits cleanly in deep shadow at bottom (y=1620), leaving bottom 200px clear for mobile platform buttons!
+    const by = 1625;
+    rect(64, by - 78, W - 128, 156, 'rgba(8,9,15,0.78)');
+    c.strokeStyle = 'rgba(226,186,114,0.32)'; c.lineWidth = 1.5;
+    c.strokeRect(64, by - 78, W - 128, 156);
+    figs.forEach((f, idx) => {
+      const cx = W * (0.20 + idx * 0.30);
+      rect(cx - 120, by - 78, 240, 4.5, f.col);
+      if (idx > 0) rect(W * (0.35 + (idx - 1) * 0.30), by - 46, 1.5, 92, 'rgba(226,186,114,0.24)');
+      drawSpacedText(f.name, cx, by - 14, {
+        family: SERIF, weight: 900, size: 42, spacing: 6, align: 'center', fill: '#FAF4E8',
+        shadowBlur: 10, shadowColor: 'rgba(4,6,12,0.95)', shadowY: 2
+      });
+      drawSpacedText(f.tag.split(' · ')[0], cx, by + 34, {
+        family: SANS, weight: 600, size: 22, spacing: 2, align: 'center', fill: '#E5CFA2'
+      });
+    });
+  }
+
+  window.COVER_READY = true;
+};
+</script>
+</body>
+</html>
