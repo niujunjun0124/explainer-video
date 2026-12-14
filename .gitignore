@@ -10,5 +10,4 @@ renders/
 tmp/
 *.tmp.*
 .env
-styles
 docs
